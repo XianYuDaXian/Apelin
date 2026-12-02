@@ -48,6 +48,7 @@ sources=(
     "$root/Apelin/Interface/Feedback/StarPromptState.swift"
     "$root/Apelin/Interface/Settings/Accounts/SignInProgress.swift"
     "$root/Apelin/Interface/Settings/Accounts/ModelLimitsStore.swift"
+    "$root/Apelin/Interface/Settings/Accounts/CustomReasoningEfforts.swift"
     "$root/Apelin/Interface/Settings/Accounts/EnabledModels.swift"
     "$root/Apelin/Interface/Chats/Composer/ComposerModelSelection.swift"
     "$root/Apelin/Interface/Chats/Composer/WebAddress.swift"
