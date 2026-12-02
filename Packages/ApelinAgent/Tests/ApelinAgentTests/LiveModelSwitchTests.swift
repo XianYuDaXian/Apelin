@@ -130,17 +130,22 @@ struct LiveModelSwitchTests {
         )
         try await session.prompt("Two", messageID: UUID())
         await session.waitForIdle()
+        // A 100_000 output cap has to fit inside the window with the prompt.
+        // 128_000 leaves about 28_000 tokens of input, which the system prompt
+        // and tools already overflow, so the preflight fails before the
+        // request. 256_000 is still above the model's own output cap.
         try await session.configure(
-            provider: .registered(model), thinking: .off, contextWindow: 128_000,
+            provider: .registered(model), thinking: .off, contextWindow: 256_000,
             credentials: DeliveredCredentialSource(),
         )
         try await session.prompt("Three", messageID: UUID())
         await session.waitForIdle()
         let windows = await seen.all
-        #expect(windows.count == 3)
+        #expect(windows.count == 3, "saw \(windows.map { "\($0.0 ?? -1)/\($0.1)" })")
+        guard windows.count == 3 else { return }
         #expect(windows[0].0 == 64_000 && windows[0].1 == 64_000, "output is capped to a smaller window")
         #expect(windows[1].0 == 96_000 && windows[1].1 == 96_000)
-        #expect(windows[2].0 == 128_000 && windows[2].1 == 100_000, "a larger window leaves the model's output cap")
+        #expect(windows[2].0 == 256_000 && windows[2].1 == 100_000, "a larger window leaves the model's output cap")
         #expect(ProviderModelWindow.apply(0, to: model) == model)
         #expect(ProviderModelWindow.apply(10_000_001, to: model) == model)
         var omittedOutput = model

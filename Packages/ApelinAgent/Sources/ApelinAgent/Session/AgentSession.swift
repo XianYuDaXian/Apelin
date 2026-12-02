@@ -52,6 +52,11 @@ private actor LiveModel {
         snapshot.serviceTier = serviceTier
     }
 
+    /// 用户改窗口或输出上限时，下一笔请求读的是这里，不是建会话时的模型。
+    func replaceModel(_ model: Model) {
+        snapshot.model = model
+    }
+
     func set(
         model: Model,
         authResolver: (@Sendable (Model, String?) async throws -> ResolvedProviderAuth?)?,
@@ -281,7 +286,7 @@ public actor AgentSession {
         let systemPrompt = Self.systemPrompt(configuration, root: root, state: snapshot)
 
         let liveModel = LiveModel(
-            model: resolved.model,
+            model: model,
             authResolver: resolved.authResolver,
             thinking: configuration.thinking,
             reasoningEffortRaw: configuration.reasoningEffortRaw,
@@ -489,7 +494,7 @@ public actor AgentSession {
                 explicitReasoningOff: explicitReasoningOff,
                 serviceTier: serviceTier,
             )
-            useModel(resolvedModel, limits: modelLimits)
+            await useModel(resolvedModel, limits: modelLimits)
             return
         }
         let resolved = try await ProviderResolver.resolve(
@@ -514,14 +519,16 @@ public actor AgentSession {
         )
         resolvedFrom = (provider, resolved.credentials)
         resolvedContextWindow = contextWindow
-        useModel(resolved.model, limits: modelLimits)
+        await useModel(resolved.model, limits: modelLimits)
     }
 
     /// Talks to `model` with the user's `limits` from the next run on.
-    private func useModel(_ model: Model, limits: AgentModelLimits?) {
+    /// 请求走 liveModel，不能只改 agent.state，否则窗口改了线上仍是旧值。
+    private func useModel(_ model: Model, limits: AgentModelLimits?) async {
         let limits = limits?.sanitized
         let limited = limits?.applied(to: model) ?? model
         resolvedModel = model
+        await liveModel.replaceModel(limited)
         guard limited != agent.state.model else { return }
         agent.state.model = limited
         journal.modelChanged(to: limited, userLimits: limits != nil)
@@ -552,6 +559,7 @@ public actor AgentSession {
         resolvedFrom = (provider, resolved.credentials)
         resolvedContextWindow = contextWindow
         journal.modelChanged(to: resolved.model)
+        let limited = modelLimits?.sanitized?.applied(to: resolved.model) ?? resolved.model
         let change = PendingSwitch(
             model: resolved.model,
             authResolver: resolved.authResolver,
@@ -562,7 +570,7 @@ public actor AgentSession {
         )
         // The stream function reads this for the rest of the running turn.
         await liveModel.set(
-            model: change.model,
+            model: limited,
             authResolver: change.authResolver,
             thinking: change.thinking,
             reasoningEffortRaw: change.reasoningEffortRaw,
@@ -572,7 +580,7 @@ public actor AgentSession {
             apiKey: resolved.authResolver == nil ? resolved.credentials?.access : nil,
         )
         if runTask == nil {
-            apply(change)
+            await apply(change)
         } else {
             pendingSwitch = change
         }
@@ -580,11 +588,11 @@ public actor AgentSession {
 
     /// The agent's own state, which a new run reads when its loop is built.
     /// Called only with no run going.
-    private func apply(_ change: PendingSwitch) {
+    private func apply(_ change: PendingSwitch) async {
         agent.state.thinkingLevel = change.thinking
         agent.state.serviceTier = change.serviceTier
         agent.authResolver = change.authResolver
-        useModel(change.model, limits: change.modelLimits)
+        await useModel(change.model, limits: change.modelLimits)
     }
 
     private static func reasoningLevel(_ level: ThinkingLevel) -> ReasoningLevel? {
@@ -1569,7 +1577,7 @@ public actor AgentSession {
         runEnding = false
         if let change = pendingSwitch {
             pendingSwitch = nil
-            apply(change)
+            await apply(change)
         }
     }
 
