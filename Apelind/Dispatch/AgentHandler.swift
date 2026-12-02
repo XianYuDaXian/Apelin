@@ -312,6 +312,8 @@ enum AgentHandler: DomainHandler {
         // Spelled out, so the worker and the host read it the same way.
         let asksBeforeScreen = ScreenConsent.asks(open.asksBeforeScreen)
         resolved.asksBeforeScreen = asksBeforeScreen
+        let codexOverlayEnabled = CodexOverlaySwitch.enabled(open.codexOverlayEnabled)
+        resolved.codexOverlayEnabled = codexOverlayEnabled
         let handle = await host.registry.create(kind: .agent, owner: .agent, ownerKey: sessionID)
         await host.notices.opened(session: sessionID, task: handle.taskID, headless: open.closeWhenFinished == true)
         // The host's own Confirm decisions (builds, installs, removals) read
@@ -355,6 +357,7 @@ enum AgentHandler: DomainHandler {
                 project: project,
                 mode: open.approvalMode,
                 asksBeforeScreen: asksBeforeScreen,
+                codexOverlayEnabled: codexOverlayEnabled,
                 title: title ?? existing?.title,
                 createdAt: Date(),
                 parentSessionID: opener?.sessionID ?? existing?.parentSessionID ?? saved?.parentSessionID,
@@ -422,6 +425,9 @@ enum AgentHandler: DomainHandler {
             // Applied before forwarding: the worker can start tools before its reply arrives.
             if let asks = prompt.asksBeforeScreen {
                 await AgentSessionTable.shared.setAsksBeforeScreen(asks, session: prompt.sessionID)
+            }
+            if let overlay = prompt.codexOverlayEnabled {
+                await AgentSessionTable.shared.setCodexOverlay(overlay, session: prompt.sessionID)
             }
             guard let mode = prompt.approvalMode else { return }
             await host.approvals.setMode(mode, session: prompt.sessionID)

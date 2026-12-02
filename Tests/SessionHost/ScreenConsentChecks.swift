@@ -296,6 +296,7 @@ func screenConsentChecks(scratch: URL, scratchPath: String) async {
         target: project,
     )
     check(child?.asksBeforeScreen == true, "an agent's open takes its opener's setting, never the one it sent")
+    check(child?.codexOverlayEnabled == true, "an agent's open takes its opener's overlay, which defaults to on")
     let lax = await session("screen-lax-opener", mode: .relaxed, asks: false)
     let laxChild = try? AgentConversationRules.childOpen(
         AgentOpenRequest(approvalMode: .relaxed, asksBeforeScreen: true, prompt: "go"),
@@ -303,6 +304,14 @@ func screenConsentChecks(scratch: URL, scratchPath: String) async {
         target: project,
     )
     check(laxChild?.asksBeforeScreen == false, "an opener that does not ask opens one that does not")
+    await sessions.setCodexOverlay(false, session: lax.sessionID)
+    let overlayOff = await sessions.entry(lax.sessionID)
+    let overlayChild = try? AgentConversationRules.childOpen(
+        AgentOpenRequest(approvalMode: .relaxed, asksBeforeScreen: true, prompt: "go", codexOverlayEnabled: true),
+        opener: overlayOff!,
+        target: project,
+    )
+    check(overlayChild?.codexOverlayEnabled == false, "an opener with the overlay off opens one with it off")
     let target = await session("screen-target", mode: .relaxed)
     let sent = try? AgentConversationRules.childPrompt(
         AgentPromptRequest(sessionID: target.sessionID, text: "go", asksBeforeScreen: false),
@@ -311,6 +320,10 @@ func screenConsentChecks(scratch: URL, scratchPath: String) async {
         descriptorCount: 0,
     )
     check(sent != nil && sent?.asksBeforeScreen == nil, "an agent's message changes no conversation's setting")
-    let fromApp = AgentConversationRules.appPrompt(AgentPromptRequest(sessionID: target.sessionID, text: "go", asksBeforeScreen: false))
+    check(sent?.codexOverlayEnabled == nil, "an agent's message changes no conversation's overlay")
+    let fromApp = AgentConversationRules.appPrompt(AgentPromptRequest(sessionID: target.sessionID, text: "go", asksBeforeScreen: false, codexOverlayEnabled: false))
     check(fromApp.asksBeforeScreen == false, "the app's prompt carries its setting")
+    check(fromApp.codexOverlayEnabled == false, "the app's prompt carries the overlay switch")
+    let overlayOpen = try? JSONCoding.decode(AgentOpenRequest.self, from: Data(#"{"approvalMode":"relaxed"}"#.utf8))
+    check(CodexOverlaySwitch.enabled(overlayOpen?.codexOverlayEnabled), "an open from before the overlay field stays on")
 }

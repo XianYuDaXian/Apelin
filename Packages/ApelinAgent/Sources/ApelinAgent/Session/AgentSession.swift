@@ -83,6 +83,10 @@ public actor AgentSession {
     }
 
     public nonisolated let configuration: AgentSessionConfiguration
+    /// Codex delivery overlay for the system prompt. Starts as the open
+    /// said and changes when a later prompt says so. The worker process
+    /// does not share the app's UserDefaults.
+    private var codexOverlayEnabled: Bool
     public nonisolated let log: SessionEventLog
     /// The conversation's diagnostic journal, `Journal/Agent/<id>.log`.
     nonisolated let journal: SessionJournal
@@ -283,7 +287,12 @@ public actor AgentSession {
             skills: skills.skills,
             toolExtensions: toolExtensions.extensions,
         )
-        let systemPrompt = Self.systemPrompt(configuration, root: root, state: snapshot)
+        let systemPrompt = Self.systemPrompt(
+            configuration,
+            root: root,
+            state: snapshot,
+            codexOverlay: configuration.codexOverlayEnabled,
+        )
 
         let liveModel = LiveModel(
             model: model,
@@ -440,6 +449,7 @@ public actor AgentSession {
         resolvedContextWindow = configuration.contextWindow
         resolvedModel = resolved.model
         self.configuration = configuration
+        codexOverlayEnabled = configuration.codexOverlayEnabled
         self.log = log
         self.journal = journal
         self.agent = agent
@@ -632,6 +642,15 @@ public actor AgentSession {
         await runner.setAsksBeforeScreen(asks)
     }
 
+    /// The app's Codex delivery overlay. The next run rebuilds the system
+    /// prompt with or without it. A run already going keeps the prompt it
+    /// started with.
+    public func setCodexOverlay(_ enabled: Bool) {
+        guard codexOverlayEnabled != enabled else { return }
+        codexOverlayEnabled = enabled
+        snapshotStale = true
+    }
+
     /// What the system prompt would show now, with the extensions whose
     /// tools the agent has.
     private func currentState() -> PromptState {
@@ -665,7 +684,12 @@ public actor AgentSession {
     /// writes the compacted conversation's prefix anyway.
     private func takeSnapshot() {
         let snapshot = currentState()
-        agent.state.systemPrompt = Self.systemPrompt(configuration, root: workspace, state: snapshot)
+        agent.state.systemPrompt = Self.systemPrompt(
+            configuration,
+            root: workspace,
+            state: snapshot,
+            codexOverlay: codexOverlayEnabled,
+        )
         told = snapshot
         snapshotStale = false
     }
@@ -678,7 +702,12 @@ public actor AgentSession {
     /// environment — reaches the model as a delta in the next message's
     /// `<system-state>`, and the approval mode and the time are each
     /// message's.
-    static func systemPrompt(_ configuration: AgentSessionConfiguration, root: ScopedRoot, state: PromptState) -> String {
+    static func systemPrompt(
+        _ configuration: AgentSessionConfiguration,
+        root: ScopedRoot,
+        state: PromptState,
+        codexOverlay: Bool? = nil,
+    ) -> String {
         SystemPrompt.make(
             project: configuration.project,
             projectRoot: root.path,
@@ -689,6 +718,7 @@ public actor AgentSession {
             buildSystem: state.buildSystem,
             memory: MemoryTools.prompt(state.memory),
             environment: state.environment,
+            codexOverlay: codexOverlay ?? configuration.codexOverlayEnabled,
         )
     }
 

@@ -454,6 +454,7 @@ final class ChatRuntime {
                 modelLimits: selection?.limits,
                 approvalMode: AgentPermissions.mode,
                 asksBeforeScreen: AgentPermissions.asksBeforeScreen,
+                codexOverlayEnabled: AgentPermissions.codexOverlayEnabled,
             ),
             descriptors: descriptors,
         )
@@ -516,6 +517,7 @@ final class ChatRuntime {
             reasoningEffort: selection?.effort,
             serviceTier: selection?.tier,
             modelLimits: selection?.limits,
+            codexOverlayEnabled: AgentPermissions.codexOverlayEnabled,
         )
     }
 
@@ -595,6 +597,7 @@ final class ChatRuntime {
             reasoningEffort: selected?.effort,
             serviceTier: selected?.tier,
             modelLimits: selected?.limits,
+            codexOverlayEnabled: AgentPermissions.codexOverlayEnabled,
         )
         if request.temporaryID != nil {
             try DataFolder.app.makeLevels(to: DataFolder.app.root.appendingPathComponent("Temporary/" + id.uuidString))

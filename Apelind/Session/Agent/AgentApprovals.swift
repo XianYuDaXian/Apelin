@@ -350,6 +350,9 @@ actor AgentSessionTable {
         /// Ask Before Using the Screen, as the app last sent it; an agent's
         /// session has its opener's.
         var asksBeforeScreen = true
+        /// Codex delivery overlay, as the app last sent it; an agent's
+        /// session has its opener's. Absent on the wire is on.
+        var codexOverlayEnabled = true
         var title: String?
         var createdAt: Date
         var approvals: [String: ApprovalDecision] = [:]
@@ -439,6 +442,10 @@ actor AgentSessionTable {
 
     func setAsksBeforeScreen(_ asks: Bool, session: String) {
         entries[session]?.asksBeforeScreen = asks
+    }
+
+    func setCodexOverlay(_ enabled: Bool, session: String) {
+        entries[session]?.codexOverlayEnabled = enabled
     }
 
     /// Nil forgets the decision.

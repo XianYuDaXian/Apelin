@@ -442,6 +442,10 @@ public struct AgentOpenRequest: OperationRequest {
     /// worker says so in the next message's `<system-state>` when the
     /// conversation has history.
     public var hostRestarted: Bool?
+    /// Codex delivery overlay (`CodexOverlaySwitch`). Nil is on. An agent's
+    /// open takes its opener's, whatever it sends. The worker is another
+    /// process and does not read the app's UserDefaults.
+    public var codexOverlayEnabled: Bool?
 
     public init(
         projectID: String? = nil,
@@ -459,6 +463,7 @@ public struct AgentOpenRequest: OperationRequest {
         closeWhenFinished: Bool? = nil,
         title: String? = nil,
         hostRestarted: Bool? = nil,
+        codexOverlayEnabled: Bool? = nil,
     ) {
         self.projectID = projectID
         self.projectName = projectName
@@ -475,6 +480,7 @@ public struct AgentOpenRequest: OperationRequest {
         self.closeWhenFinished = closeWhenFinished
         self.title = title
         self.hostRestarted = hostRestarted
+        self.codexOverlayEnabled = codexOverlayEnabled
     }
 }
 
@@ -535,6 +541,9 @@ public struct AgentPromptRequest: OperationRequest {
     /// agent's prompt and cleared for the app's; the worker records it on
     /// the `prompt` event as `from`.
     public var fromSessionID: String?
+    /// Codex delivery overlay as the app has it now. Nil leaves the
+    /// session's as it is. The host drops it from an agent's prompt.
+    public var codexOverlayEnabled: Bool?
 
     public init(
         sessionID: String,
@@ -549,6 +558,7 @@ public struct AgentPromptRequest: OperationRequest {
         approvalMode: ApprovalMode? = nil,
         asksBeforeScreen: Bool? = nil,
         fromSessionID: String? = nil,
+        codexOverlayEnabled: Bool? = nil,
     ) {
         self.sessionID = sessionID
         self.text = text
@@ -562,6 +572,7 @@ public struct AgentPromptRequest: OperationRequest {
         self.approvalMode = approvalMode
         self.asksBeforeScreen = asksBeforeScreen
         self.fromSessionID = fromSessionID
+        self.codexOverlayEnabled = codexOverlayEnabled
     }
 }
 
@@ -641,6 +652,9 @@ public struct AgentRegenerateRequest: OperationRequest {
     public var reasoningEffort: AgentReasoningEffort?
     public var serviceTier: AgentServiceTier?
     public var modelLimits: AgentModelLimits?
+    /// Codex delivery overlay as the app has it now. Nil leaves the
+    /// session's system prompt as it is.
+    public var codexOverlayEnabled: Bool?
 
     public init(
         sessionID: String,
@@ -649,6 +663,7 @@ public struct AgentRegenerateRequest: OperationRequest {
         reasoningEffort: AgentReasoningEffort? = nil,
         serviceTier: AgentServiceTier? = nil,
         modelLimits: AgentModelLimits? = nil,
+        codexOverlayEnabled: Bool? = nil,
     ) {
         self.sessionID = sessionID
         self.provider = provider
@@ -656,6 +671,7 @@ public struct AgentRegenerateRequest: OperationRequest {
         self.reasoningEffort = reasoningEffort
         self.serviceTier = serviceTier
         self.modelLimits = modelLimits
+        self.codexOverlayEnabled = codexOverlayEnabled
     }
 }
 
@@ -797,6 +813,7 @@ public extension ApelinService {
         reasoningEffort: AgentReasoningEffort? = nil,
         serviceTier: AgentServiceTier? = nil,
         modelLimits: AgentModelLimits? = nil,
+        codexOverlayEnabled: Bool? = nil,
     ) async throws {
         _ = try await send(AgentRegenerateRequest(
             sessionID: sessionID,
@@ -805,6 +822,7 @@ public extension ApelinService {
             reasoningEffort: reasoningEffort,
             serviceTier: serviceTier,
             modelLimits: modelLimits,
+            codexOverlayEnabled: codexOverlayEnabled,
         ))
     }
 

@@ -3,18 +3,10 @@ import Foundation
 import Testing
 
 /// 验证移植的 Codex 叠加层只注入一次，且不替换 Apelin 自带规则、技能目录仍保持在末尾。
-@Suite("Codex 交付叠加层", .serialized)
+@Suite("Codex 交付叠加层")
 struct CodexOverlayTests {
-    private func forceOverlayForTest() -> Bool {
-        let previous = CodexOverlay.enabled
-        CodexOverlay.enabled = true
-        return previous
-    }
-
     @Test
     func `叠加层只出现一次且保留内置提示词`() throws {
-        let previous = forceOverlayForTest()
-        defer { CodexOverlay.enabled = previous }
         let home = try TemporaryHome()
         defer { home.remove() }
 
@@ -23,6 +15,7 @@ struct CodexOverlayTests {
             projectRoot: home.projectURL.path,
             skills: BuiltInSkills.all,
             mcpServers: [],
+            codexOverlay: true,
         )
 
         #expect(prompt.components(separatedBy: CodexOverlay.marker).count == 2)
@@ -38,9 +31,6 @@ struct CodexOverlayTests {
 
     @Test
     func `关闭叠加层后系统提示词不再包含Codex段落`() throws {
-        let previous = CodexOverlay.enabled
-        defer { CodexOverlay.enabled = previous }
-        CodexOverlay.enabled = false
         let home = try TemporaryHome()
         defer { home.remove() }
 
@@ -49,6 +39,7 @@ struct CodexOverlayTests {
             projectRoot: home.projectURL.path,
             skills: BuiltInSkills.all,
             mcpServers: [],
+            codexOverlay: false,
         )
 
         #expect(!prompt.contains(CodexOverlay.marker))

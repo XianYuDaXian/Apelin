@@ -67,6 +67,9 @@ public enum AgentWorker {
                 if let asks = prompt.asksBeforeScreen {
                     await session.setAsksBeforeScreen(asks)
                 }
+                if let overlay = prompt.codexOverlayEnabled {
+                    await session.setCodexOverlay(overlay)
+                }
                 if let provider = prompt.provider {
                     do {
                         try await session.configure(
@@ -163,6 +166,9 @@ public enum AgentWorker {
                         serviceTier: regenerate.serviceTier,
                         modelLimits: regenerate.modelLimits,
                     )
+                }
+                if let overlay = regenerate.codexOverlayEnabled {
+                    await session.setCodexOverlay(overlay)
                 }
                 try await session.regenerate()
                 return Acknowledged()
@@ -405,6 +411,7 @@ actor WorkerState {
                     modelLimits: open.modelLimits,
                     installRoot: context.assignment.installRoot,
                     hostRestarted: open.hostRestarted == true,
+                    codexOverlayEnabled: CodexOverlaySwitch.enabled(open.codexOverlayEnabled),
                 ),
                 backend: ChannelHostBackend(
                     service: context.host,

@@ -48,6 +48,9 @@ public struct AgentSessionConfiguration: Sendable {
     /// to for their tools to be offered: root, as the package manager
     /// installs them and the host requires; the tests' own user.
     public var toolExtensionPolicy: ToolManifestPolicy
+    /// Codex delivery overlay in this session's system prompt. The app
+    /// sends it; the worker does not read UserDefaults for it.
+    public var codexOverlayEnabled: Bool
 
     public init(
         id: String = UUID().uuidString,
@@ -69,6 +72,7 @@ public struct AgentSessionConfiguration: Sendable {
         network: NetworkPath = .system,
         hostRestarted: Bool = false,
         toolExtensionPolicy: ToolManifestPolicy = ToolManifestPolicy(),
+        codexOverlayEnabled: Bool = true,
     ) {
         self.id = id
         self.project = project
@@ -89,6 +93,7 @@ public struct AgentSessionConfiguration: Sendable {
         self.network = network
         self.hostRestarted = hostRestarted
         self.toolExtensionPolicy = toolExtensionPolicy
+        self.codexOverlayEnabled = codexOverlayEnabled
     }
 }
 

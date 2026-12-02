@@ -21,6 +21,13 @@ enum AgentPermissions {
         set { UserDefaults.standard.set(newValue, forKey: "agent.asksBeforeScreen") }
     }
 
+    /// Codex delivery overlay. The app keeps it here; every open and prompt
+    /// sends the value, because the worker cannot read this UserDefaults.
+    static var codexOverlayEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "agent.codexOverlayEnabled") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "agent.codexOverlayEnabled") }
+    }
+
     static func title(for mode: ApprovalMode) -> String {
         switch mode {
         case .confirm: String(localized: "Strict")
