@@ -336,11 +336,11 @@ public actor AgentSession {
                 )
                 options.serviceTier = live.serviceTier
             } else {
-                // 后台摘要等一次性请求固定用最小思考强度：会话里选的
-                // 高思考强度在长上下文下会只吐思考而不收敛，进而卡住压缩。
-                options.reasoning = model.reasoning ? .minimal : nil
+                // 后台摘要固定最小思考强度，模型目录里没开推理也一样。
+                // 不写这个字段时，网关会沿用会话的高思考强度，长上下文只吐思考。
+                options.reasoning = .minimal
                 options.thinkingBudgets = nil
-                model = ProviderReasoning.model(model, level: options.reasoning)
+                model = ProviderReasoning.model(model, level: .minimal)
             }
             if !model.reasoning {
                 options.reasoning = nil
@@ -404,10 +404,10 @@ public actor AgentSession {
                 options.apiKey = live.apiKey
                 options.metadata = nil
             }
-            // 原生压缩同样只整理上下文，沿用会话的高思考强度容易只输出思考。
-            options.reasoning = model.reasoning ? .minimal : nil
+            // 原生压缩同样固定最小思考强度，避免沿用会话的高思考强度。
+            options.reasoning = .minimal
             options.thinkingBudgets = nil
-            model = ProviderReasoning.model(model, level: options.reasoning)
+            model = ProviderReasoning.model(model, level: .minimal)
             do {
                 return try await KWWKAI.compactNative(
                     model: model,

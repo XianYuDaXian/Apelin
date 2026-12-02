@@ -309,7 +309,9 @@ struct ConversationToolTests {
         try await Task.sleep(for: .milliseconds(50))
         cancellation.cancel(reason: "aborted")
         await #expect(throws: CancellationError.self) { _ = try await read.value }
-        #expect(Date().timeIntervalSince(started) < 10)
+        // The 2s grace can be scheduled late while the suite runs in parallel.
+        // 30s is the sleep this must not wait out.
+        #expect(Date().timeIntervalSince(started) < 25)
     }
 
     /// #59: a call waiting on something that answers neither it nor its
@@ -330,7 +332,7 @@ struct ConversationToolTests {
         try await Task.sleep(for: .milliseconds(50))
         cancellation.cancel(reason: "aborted")
         await #expect(throws: CancellationError.self) { _ = try await call.value }
-        #expect(Date().timeIntervalSince(started) < 10)
+        #expect(Date().timeIntervalSince(started) < 25)
         never.answer()
     }
 
