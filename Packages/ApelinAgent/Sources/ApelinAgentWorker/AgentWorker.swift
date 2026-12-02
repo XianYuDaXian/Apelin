@@ -696,6 +696,9 @@ actor EventRelay {
             return [("thinking", .object(["text": .string(text)]))]
         case let .messageFinished(text):
             return [("message", .object(["text": .string(text)]))]
+        // 重试事件由应用侧删除旧回复行，事件本身不携带载荷。
+        case .regenerated:
+            return [("regenerated", nil)]
         case let .received(tokens):
             return [("received", .object(["tokens": .number(Double(tokens))]))]
         case let .toolCallStarted(call):

@@ -115,32 +115,31 @@ final class OperationTableTests: XCTestCase {
         XCTAssertNil(plain.imageCheck, "the image list is not read unless asked")
     }
 
-    /// A model's context window travels with every request that can change it.
-    func testContextWindowTravelsWithModelRequests() throws {
+    func testModelLimitsTravelWithModelRequests() throws {
+        let limits = AgentModelLimits(contextWindow: 64_000, maxOutputTokens: 4_096)
         let open = try JSONCoding.decode(
-            AgentOpenRequest.self, from: JSONCoding.encode(AgentOpenRequest(contextWindow: 64_000)),
+            AgentOpenRequest.self, from: JSONCoding.encode(AgentOpenRequest(modelLimits: limits)),
         )
-        XCTAssertEqual(open.contextWindow, 64_000)
+        XCTAssertEqual(open.modelLimits, limits)
         let prompt = try JSONCoding.decode(
             AgentPromptRequest.self,
-            from: JSONCoding.encode(AgentPromptRequest(sessionID: "s", text: "hi", contextWindow: 128_000)),
+            from: JSONCoding.encode(AgentPromptRequest(sessionID: "s", text: "hi", modelLimits: limits)),
         )
-        XCTAssertEqual(prompt.contextWindow, 128_000)
+        XCTAssertEqual(prompt.modelLimits, limits)
         let regenerate = try JSONCoding.decode(
             AgentRegenerateRequest.self,
-            from: JSONCoding.encode(AgentRegenerateRequest(sessionID: "s", contextWindow: 256_000)),
+            from: JSONCoding.encode(AgentRegenerateRequest(sessionID: "s", modelLimits: limits)),
         )
-        XCTAssertEqual(regenerate.contextWindow, 256_000)
+        XCTAssertEqual(regenerate.modelLimits, limits)
         let switched = try JSONCoding.decode(
             AgentModelSwitchRequest.self,
             from: JSONCoding.encode(AgentModelSwitchRequest(
-                sessionID: "s", provider: .openAI, model: "m", contextWindow: 1_000_000,
+                sessionID: "s", provider: .openAI, model: "m", modelLimits: limits,
             )),
         )
-        XCTAssertEqual(switched.contextWindow, 1_000_000)
-        // A request written before the setting decodes with no window.
+        XCTAssertEqual(switched.modelLimits, limits)
         let old = try JSONCoding.decode(AgentOpenRequest.self, from: Data(#"{"approvalMode":"confirm"}"#.utf8))
-        XCTAssertNil(old.contextWindow)
+        XCTAssertNil(old.modelLimits)
     }
 
     /// A tap answers nothing, as `Acknowledged` did; a `type` answers what
