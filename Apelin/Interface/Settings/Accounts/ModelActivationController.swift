@@ -212,14 +212,15 @@ final class ModelActivationController: TableController, UISearchResultsUpdating 
         UIMenu(title: String(localized: "Reasoning Effort"), children: CustomReasoningEfforts.options.map { effort in
             UIAction(
                 title: Self.title(for: effort),
-                attributes: saving ? .disabled : [],
+                attributes: saving ? [.disabled] : [.keepsMenuPresented],
                 state: efforts(for: model).contains(effort) ? .on : .off,
-            ) { [weak self] _ in
+            ) { [weak self] action in
                 guard let self, !saving else { return }
                 var supported = Set(efforts(for: model))
                 if !supported.insert(effort).inserted {
                     supported.remove(effort)
                 }
+                action.state = supported.contains(effort) ? .on : .off
                 reasoningEfforts[model] = CustomReasoningEfforts.options.filter { supported.contains($0) }
                 updateRows()
             }

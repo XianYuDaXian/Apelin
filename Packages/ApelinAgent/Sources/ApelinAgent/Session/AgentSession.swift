@@ -336,11 +336,11 @@ public actor AgentSession {
                 )
                 options.serviceTier = live.serviceTier
             } else {
-                // 后台摘要固定最小思考强度，模型目录里没开推理也一样。
+                // 后台摘要只整理上下文，用 low：minimal 并非所有模型都支持。
                 // 不写这个字段时，网关会沿用会话的高思考强度，长上下文只吐思考。
-                options.reasoning = .minimal
+                options.reasoning = .low
                 options.thinkingBudgets = nil
-                model = ProviderReasoning.model(model, level: .minimal)
+                model = ProviderReasoning.model(model, level: .low)
             }
             if !model.reasoning {
                 options.reasoning = nil
@@ -404,10 +404,16 @@ public actor AgentSession {
                 options.apiKey = live.apiKey
                 options.metadata = nil
             }
-            // 原生压缩同样固定最小思考强度，避免沿用会话的高思考强度。
-            options.reasoning = .minimal
+            // 原生压缩跟随会话当前的思考强度，避免被固定的最小值带偏。
+            let level = Self.reasoningLevel(live.thinking)
+            options.reasoning = level
             options.thinkingBudgets = nil
-            model = ProviderReasoning.model(model, level: .minimal)
+            model = ProviderReasoning.model(
+                model,
+                level: level,
+                explicitOff: live.explicitReasoningOff,
+                reasoningEffortRaw: live.reasoningEffortRaw,
+            )
             do {
                 return try await KWWKAI.compactNative(
                     model: model,

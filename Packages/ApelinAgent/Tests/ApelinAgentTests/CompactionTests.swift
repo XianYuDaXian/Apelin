@@ -70,9 +70,9 @@ struct CompactionTests {
             .factory { context, options, _, model in
                 #expect(context.tools?.isEmpty == true)
                 // 后台摘要不能被会话的高思考强度带偏，否则网关会只吐思考。
-                #expect(options?.reasoning == .minimal)
+                #expect(options?.reasoning == .low)
                 #expect(options?.serviceTier == nil)
-                #expect(resolveThinkingLevel(model, .minimal) == "minimal")
+                #expect(resolveThinkingLevel(model, .low) == "low")
                 return fauxAssistantMessage("The user built a tweak; the hook loads.")
             },
         ])
@@ -95,6 +95,60 @@ struct CompactionTests {
         try await session.compact()
         let result = try #require(await Self.compaction(from: &events))
         #expect(result.outcome == .compacted)
+        await session.close()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `native compaction follows the session effort`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        let base = await APIRegistry.shared.provider(scope: faux.provider, api: faux.api)
+        let recorder = CompactionEffortRecorder()
+        let source = "native-effort-\(UUID().uuidString)"
+        let probe = CompactionEffortProvider(
+            api: faux.api,
+            base: base!,
+            recorder: recorder,
+        )
+        await APIRegistry.shared.register(probe, scope: faux.provider, sourceId: source)
+        defer { Task { await APIRegistry.shared.unregisterSource(source) } }
+
+        let long = String(repeating: "The build log says the hook loaded. ", count: 1200)
+        faux.setResponses([
+            .message(fauxAssistantMessage("First: " + long)),
+            .message(fauxAssistantMessage("Second: " + long)),
+            .message(fauxAssistantMessage("Third: " + long)),
+        ])
+        var model = faux.getModel()
+        model.reasoning = true
+        let session = try await AgentSession(
+            configuration: AgentSessionConfiguration(
+                project: home.project,
+                provider: .registered(model),
+                approval: ApprovalPolicy(mode: .confirm),
+                dataRoot: home.dataRoot,
+                thinking: .xhigh,
+            ),
+            backend: MockBackend(),
+            digests: MockDigestLedger(),
+            credentials: DeliveredCredentialSource(),
+        )
+        let stream = try await session.events(afterSeq: 0)
+        var events = stream.makeAsyncIterator()
+        for prompt in ["one", "two", "three"] {
+            try await session.prompt(prompt)
+            await session.waitForIdle()
+        }
+        try await session.compact()
+        let result = try #require(await Self.compaction(from: &events))
+        #expect(result.outcome == .compacted)
+
+        let seen = await recorder.snapshot()
+        let seenModel = try #require(seen.model)
+        #expect(seen.reasoning == .xhigh)
+        #expect(resolveThinkingLevel(seenModel, .xhigh) == "xhigh")
         await session.close()
     }
 
@@ -178,5 +232,53 @@ struct CompactionTests {
             }
         }
         return nil
+    }
+}
+
+/// Records the model and options a native-compaction request actually used.
+private actor CompactionEffortRecorder {
+    private var model: Model?
+    private var reasoning: ReasoningLevel?
+
+    func record(_ model: Model, _ options: StreamOptions?) {
+        self.model = model
+        reasoning = options?.reasoning
+    }
+
+    func snapshot() -> (model: Model?, reasoning: ReasoningLevel?) {
+        (model, reasoning)
+    }
+}
+
+/// Answers ordinary streams with the faux provider and captures compaction.
+private final class CompactionEffortProvider: APIProvider, NativeCompactionProvider, @unchecked Sendable {
+    let api: String
+    private let base: any APIProvider
+    private let recorder: CompactionEffortRecorder
+
+    init(api: String, base: any APIProvider, recorder: CompactionEffortRecorder) {
+        self.api = api
+        self.base = base
+        self.recorder = recorder
+    }
+
+    func stream(model: Model, context: Context, options: StreamOptions?) -> AssistantMessageStream {
+        base.stream(model: model, context: context, options: options)
+    }
+
+    func compact(
+        model: Model,
+        context: Context,
+        instructions: String,
+        options: StreamOptions?
+    ) async throws -> NativeCompactionResult? {
+        await recorder.record(model, options)
+        return NativeCompactionResult(
+            summary: "native summary",
+            payload: NativeCompactionPayload(
+                model: model,
+                items: [["type": "compaction", "encrypted_content": "opaque"]],
+            ),
+        )
     }
 }
