@@ -790,6 +790,42 @@ public extension ApelinService {
         _ = try await send(AgentCompactRequest(sessionID: sessionID))
     }
 
+    func agentRegenerate(
+        sessionID: String,
+        provider: AgentProvider? = nil,
+        model: String? = nil,
+        reasoningEffort: AgentReasoningEffort? = nil,
+        serviceTier: AgentServiceTier? = nil,
+        modelLimits: AgentModelLimits? = nil,
+    ) async throws {
+        _ = try await send(AgentRegenerateRequest(
+            sessionID: sessionID,
+            provider: provider,
+            model: model,
+            reasoningEffort: reasoningEffort,
+            serviceTier: serviceTier,
+            modelLimits: modelLimits,
+        ))
+    }
+
+    func agentModelSwitch(
+        sessionID: String,
+        provider: AgentProvider,
+        model: String,
+        reasoningEffort: AgentReasoningEffort? = nil,
+        serviceTier: AgentServiceTier? = nil,
+        modelLimits: AgentModelLimits? = nil,
+    ) async throws {
+        _ = try await send(AgentModelSwitchRequest(
+            sessionID: sessionID,
+            provider: provider,
+            model: model,
+            reasoningEffort: reasoningEffort,
+            serviceTier: serviceTier,
+            modelLimits: modelLimits,
+        ))
+    }
+
     func agentApprove(
         sessionID: String,
         approvalID: String,
