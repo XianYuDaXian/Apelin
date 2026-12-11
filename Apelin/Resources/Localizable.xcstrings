@@ -37272,6 +37272,89 @@
         }
       }
     },
+    "Choose every reasoning effort this model should offer. Checking one leaves the list open so more can be chosen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر كل مستويات جهد التفكير التي ينبغي أن يقدّمها هذا النموذج. تحديد عنصر يُبقي القائمة مفتوحة حتى يمكن اختيار المزيد."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle jede Reasoning-Stufe, die dieses Modell anbieten soll. Das Auswählen eines Eintrags lässt die Liste geöffnet, damit weitere gewählt werden können."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose every reasoning effort this model should offer. Checking one leaves the list open so more can be chosen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige cada nivel de esfuerzo de razonamiento que este modelo debe ofrecer. Al marcar uno, la lista permanece abierta para que puedas elegir más."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez chaque niveau d’effort de raisonnement que ce modèle doit proposer. Cocher un niveau laisse la liste ouverte afin d’en choisir d’autres."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli ogni livello di sforzo di ragionamento che questo modello deve offrire. Selezionarne uno lascia l’elenco aperto così puoi sceglierne altri."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このモデルで使える推論の強さをすべて選んでください。1つ選んでもリストは開いたままなので、続けて複数選べます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 모델에서 제공할 추론 강도를 모두 선택하세요. 항목을 선택해도 목록이 열린 채로 남아 여러 개를 고를 수 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha cada nível de esforço de raciocínio que este modelo deve oferecer. Marcar um item deixa a lista aberta para que você possa escolher mais."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите все уровни усилия рассуждения, которые должна предлагать эта модель. Отметка одного пункта оставляет список открытым, чтобы можно было выбрать ещё."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn mọi mức độ suy luận mà mô hình này nên cung cấp. Đánh dấu một mục sẽ để danh sách mở để bạn có thể chọn thêm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择此模型应提供的全部思考强度。勾选一项后列表保持打开，以便继续多选。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇此模型應提供的全部思考強度。勾選一項後列表保持開啟，以便繼續多選。"
+          }
+        }
+      }
+    },
     "Choose the models to show in the chat model picker. You can change this later in Model Providers." : {
       "extractionState" : "manual",
       "localizations" : {
