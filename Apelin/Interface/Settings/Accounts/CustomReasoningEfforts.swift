@@ -1,6 +1,21 @@
 import ApelinProtocol
 import Foundation
 
+extension AgentReasoningEffort {
+    var localizedTitle: String {
+        switch rawValue {
+        case "off": String(localized: "Off")
+        case "minimal": String(localized: "Minimal")
+        case "low": String(localized: "Low")
+        case "medium": String(localized: "Medium")
+        case "high": String(localized: "High")
+        case "xhigh": String(localized: "Extra High")
+        case "max": String(localized: "Maximum")
+        default: rawValue
+        }
+    }
+}
+
 /// 用户自定义推理强度及其在候选列表中的位置。
 enum CustomReasoningEfforts {
     static let positionChanged = Notification.Name("wiki.qaq.apelin.customReasoningEffortsChanged")

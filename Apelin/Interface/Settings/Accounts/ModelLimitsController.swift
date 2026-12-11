@@ -13,17 +13,12 @@ final class ModelLimitsController: TableController {
     private let automatic: AgentModelLimits?
     private let windowField = UITextField()
     private let outputField = UITextField()
-    private lazy var cells: [Section: UITableViewCell] = [
+    private lazy var cells: [TokenLimitField: UITableViewCell] = [
         .window: cell(containing: windowField),
         .output: cell(containing: outputField),
     ]
 
-    private enum Section: Hashable {
-        case window
-        case output
-    }
-
-    private lazy var dataSource = TableDataSource<Section, Section, Section>(
+    private lazy var dataSource = TableDataSource<TokenLimitField, TokenLimitField, TokenLimitField>(
         tableView: tableView,
         identifier: { $0 },
     ) { [weak self] _, _, section in
@@ -54,12 +49,12 @@ final class ModelLimitsController: TableController {
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 52
         let saved = ModelLimitsStore.limits(for: provider, model: model)
-        configure(windowField, title: Self.title(.window), value: saved?.contextWindow, automatic: automatic?.contextWindow)
-        configure(outputField, title: Self.title(.output), value: saved?.maxOutputTokens, automatic: automatic?.maxOutputTokens)
+        configure(windowField, title: TokenLimitField.window.title, value: saved?.contextWindow, automatic: automatic?.contextWindow)
+        configure(outputField, title: TokenLimitField.output.title, value: saved?.maxOutputTokens, automatic: automatic?.maxOutputTokens)
         // the automatic reply follows the window typed (at most a quarter of it)
         windowField.addAction(UIAction { [weak self] _ in self?.updateOutputPlaceholder() }, for: .editingChanged)
         updateOutputPlaceholder()
-        dataSource.headerTitle = { Self.title($0) }
+        dataSource.headerTitle = { $0.title }
         dataSource.footerTitle = { section in
             switch section {
             case .window:
@@ -72,13 +67,6 @@ final class ModelLimitsController: TableController {
         dataSource.update([(.window, [.window]), (.output, [.output])])
     }
 
-    private static func title(_ section: Section) -> String {
-        switch section {
-        case .window: String(localized: "Context Window")
-        case .output: String(localized: "Maximum Output")
-        }
-    }
-
     private func configure(_ field: UITextField, title: String, value: Int?, automatic: Int?) {
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
@@ -87,22 +75,18 @@ final class ModelLimitsController: TableController {
         field.accessibilityLabel = title
         // plain digits, which read back in every locale
         field.text = value.map(String.init)
-        field.placeholder = Self.placeholder(automatic)
-    }
-
-    private static func placeholder(_ automatic: Int?) -> String {
-        automatic.map { String(localized: "Automatic (\($0.formatted()))") } ?? String(localized: "Automatic")
+        field.placeholder = TokenLimitFields.placeholder(automatic)
     }
 
     /// The automatic reply a session would ask for with the window as it is
     /// typed: the model's own, at most a quarter of a window set
     /// (`AgentModelLimits.automaticOutput`).
     @objc private dynamic func updateOutputPlaceholder() {
-        let typed: Int? = switch Self.number(in: windowField) {
+        let typed: Int? = switch TokenLimitFields.number(in: windowField) {
         case let .success(window): window.flatMap { AgentModelLimits.contextWindowRange.contains($0) ? $0 : nil }
         case .failure: nil
         }
-        outputField.placeholder = Self.placeholder(AgentModelLimits.automaticOutput(automatic?.maxOutputTokens, window: typed))
+        outputField.placeholder = TokenLimitFields.placeholder(AgentModelLimits.automaticOutput(automatic?.maxOutputTokens, window: typed))
     }
 
     @objc private dynamic func cell(containing input: UIView) -> UITableViewCell {
@@ -131,27 +115,10 @@ final class ModelLimitsController: TableController {
         }
     }
 
-    /// A field's number: nil when it is empty, and a failure when it holds
-    /// anything but decimal digits, in any script the keyboard types, with
-    /// the locale's grouping and spaces aside.
-    private static func number(in field: UITextField) -> Result<Int?, Error> {
-        let separators = CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",.'\u{2019}\u{066C}"))
-        let scalars = (field.text ?? "").unicodeScalars.filter { !separators.contains($0) }
-        guard !scalars.isEmpty else { return .success(nil) }
-        var value = 0
-        for scalar in scalars {
-            guard scalar.properties.numericType == .decimal, let digit = scalar.properties.numericValue,
-                  value <= (Int.max - Int(digit)) / 10
-            else { return .failure(CocoaError(.formatting)) }
-            value = value * 10 + Int(digit)
-        }
-        return .success(value)
-    }
-
     @objc private dynamic func saveLimits() {
         view.endEditing(true)
-        guard case let .success(window) = Self.number(in: windowField),
-              case let .success(output) = Self.number(in: outputField)
+        guard case let .success(window) = TokenLimitFields.number(in: windowField),
+              case let .success(output) = TokenLimitFields.number(in: outputField)
         else {
             presentNotice(
                 title: "Invalid Token Limit",
@@ -162,7 +129,7 @@ final class ModelLimitsController: TableController {
         let limits = AgentModelLimits(contextWindow: window, maxOutputTokens: output)
         let automaticWindow = automatic?.contextWindow
         if let problem = limits.problems(automaticWindow: automaticWindow).first {
-            presentNotice(title: "Invalid Token Limit", message: Self.message(problem))
+            presentNotice(title: "Invalid Token Limit", message: TokenLimitFields.message(problem))
             return
         }
         confirm(limits.warnings(automaticWindow: automaticWindow)[...]) { [weak self] in
@@ -179,7 +146,7 @@ final class ModelLimitsController: TableController {
             save()
             return
         }
-        presentConfirmation(title: "Save Token Limits?", message: Self.message(warning), confirmTitle: "Save") { [weak self] in
+        presentConfirmation(title: "Save Token Limits?", message: TokenLimitFields.message(warning), confirmTitle: "Save") { [weak self] in
             self?.confirm(warnings.dropFirst(), then: save)
         }
     }
@@ -193,7 +160,43 @@ final class ModelLimitsController: TableController {
     // The catalogue keys AlertController looks up, with the numbers as
     // the locale writes them.
 
-    private static func message(_ problem: AgentModelLimits.Problem) -> String.LocalizationValue {
+}
+
+enum TokenLimitField: Hashable {
+    case window
+    case output
+
+    var title: String {
+        switch self {
+        case .window: String(localized: "Context Window")
+        case .output: String(localized: "Maximum Output")
+        }
+    }
+}
+
+enum TokenLimitFields {
+    static func placeholder(_ automatic: Int?) -> String {
+        automatic.map { String(localized: "Automatic (\($0.formatted()))") } ?? String(localized: "Automatic")
+    }
+
+    /// A field's number: nil when it is empty, and a failure when it holds
+    /// anything but decimal digits, in any script the keyboard types, with
+    /// the locale's grouping and spaces aside.
+    static func number(in field: UITextField) -> Result<Int?, Error> {
+        let separators = CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",.'\u{2019}\u{066C}"))
+        let scalars = (field.text ?? "").unicodeScalars.filter { !separators.contains($0) }
+        guard !scalars.isEmpty else { return .success(nil) }
+        var value = 0
+        for scalar in scalars {
+            guard scalar.properties.numericType == .decimal, let digit = scalar.properties.numericValue,
+                  value <= (Int.max - Int(digit)) / 10
+            else { return .failure(CocoaError(.formatting)) }
+            value = value * 10 + Int(digit)
+        }
+        return .success(value)
+    }
+
+    static func message(_ problem: AgentModelLimits.Problem) -> String.LocalizationValue {
         switch problem {
         case .contextWindowOutOfRange:
             let lower = AgentModelLimits.contextWindowRange.lowerBound.formatted()
@@ -208,7 +211,7 @@ final class ModelLimitsController: TableController {
         }
     }
 
-    private static func message(_ warning: AgentModelLimits.Warning) -> String.LocalizationValue {
+    static func message(_ warning: AgentModelLimits.Warning) -> String.LocalizationValue {
         switch warning {
         case .smallContextWindow:
             let small = AgentModelLimits.smallContextWindow.formatted()

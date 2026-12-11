@@ -2464,16 +2464,18 @@ What `CHECKLIST.md` asked to be written down, and where the answer lives.
   only for API-key accounts. A trailing swipe removes an API model locally;
   saved hidden IDs keep it out of later discovery, and adding the ID again
   restores it. Custom IDs, hidden IDs and enabled IDs commit together on
-  Save. Save probes every selected ID in the account
-  worker before changing the device's enabled list; a long press offers
-  Save Without Verification. A failure preserves the selection. These
+  Save. Adding a custom ID on an API-key account is one page: the ID,
+  context window, maximum output, and every reasoning effort that should
+  stay available. Checking an effort leaves the list open so more than one
+  can be chosen. Save writes the local list without probing the endpoint.
+  Copilot still applies the selected IDs' policy opt-ins before saving, and
+  a refusal does not silently count as activation. These Copilot
   validation tasks use the existing sign-in task lifetime and cancellation.
   `ProviderProgress` uses AlertController's progress view for discovery and
   the existing AlertController-backed ProgressCard for cancellable work;
   Cancel stops both the UI task and backend task. Both dismiss before success.
   OAuth has no editable key, endpoint or custom-model controls. After OAuth,
-  users only select enabled models; Copilot applies the selected IDs' policy
-  opt-ins before saving, and a refusal does not silently count as activation.
+  users only select enabled models.
   `agentModelList` and `agentModelActivate` are app-only operations forwarded
   to the credential worker. `agentAPIConfiguration` is also app-only: the explicit
   Edit Configuration form receives the stored API key and endpoint in a direct
