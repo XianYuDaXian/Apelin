@@ -90,23 +90,23 @@ final class CustomModelFormController: TableController {
         updateOutputPlaceholder()
         dataSource.headerTitle = { section in
             switch section {
-            case .identity: String(localized: "Model ID")
-            case .window: TokenLimitField.window.title
-            case .output: TokenLimitField.output.title
-            case .efforts: String(localized: "Reasoning Effort")
+            case .identity: return String(localized: "Model ID")
+            case .window: return TokenLimitField.window.title
+            case .output: return TokenLimitField.output.title
+            case .efforts: return String(localized: "Reasoning Effort")
             }
         }
         dataSource.footerTitle = { section in
             switch section {
             case .identity:
-                String(localized: "Enter the model ID accepted by this provider.")
+                return String(localized: "Enter the model ID accepted by this provider.")
             case .window:
                 let share = AgentContextBudget.automaticCompaction.formatted(.percent)
                 return String(localized: "The total tokens a model can process at once. Apelin compacts the chat when the context reaches \(share) of this window.")
             case .output:
-                String(localized: "The maximum tokens one reply can use, including the model’s thinking. Leave a field empty to use the automatic value. A custom value cannot exceed what the server allows.")
+                return String(localized: "The maximum tokens one reply can use, including the model’s thinking. Leave a field empty to use the automatic value. A custom value cannot exceed what the server allows.")
             case .efforts:
-                String(localized: "Choose every reasoning effort this model should offer. Checking one leaves the list open so more can be chosen.")
+                return String(localized: "Choose every reasoning effort this model should offer. Checking one leaves the list open so more can be chosen.")
             }
         }
         reloadRows()
@@ -156,9 +156,9 @@ final class CustomModelFormController: TableController {
 
     private func cell(in tableView: UITableView, at indexPath: IndexPath, row: Row) -> UITableViewCell {
         switch row {
-        case .identity: idCell
-        case .window: windowCell
-        case .output: outputCell
+        case .identity: return idCell
+        case .window: return windowCell
+        case .output: return outputCell
         case let .effort(effort, selected):
             let cell = tableView.dequeueReusableCell(withIdentifier: "effort", for: indexPath)
             var content = cell.defaultContentConfiguration()
