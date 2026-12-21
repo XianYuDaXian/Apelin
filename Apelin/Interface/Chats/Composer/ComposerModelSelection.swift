@@ -31,9 +31,12 @@ struct ComposerModelSelection: Codable, Equatable {
         (account.reasoningEfforts?[model] ?? []).filter { [.low, .high, .max].contains($0) }
     }
 
-    static func supportedEfforts(for model: String, in account: AgentAccount, limits: AgentModelLimits?) -> [AgentReasoningEffort] {
+    static func supportedEfforts(for model: String, in account: AgentAccount, limits: AgentModelLimits?, in defaults: UserDefaults = .standard) -> [AgentReasoningEffort] {
         if limits?.reasoning == false {
             return []
+        }
+        if account.isAPIKeyAccount, let override = EnabledModels.reasoningEffortOverrides(for: account.provider, in: defaults)[model] {
+            if !override.isEmpty || limits?.reasoning != true { return override }
         }
         let catalog = catalogEfforts(for: model, in: account)
         if !catalog.isEmpty {
@@ -47,7 +50,7 @@ struct ComposerModelSelection: Codable, Equatable {
         return Self(
             provider: account.provider,
             model: model,
-            supportedEfforts: EnabledModels.reasoningEfforts(for: model, in: account, limits: limits, in: defaults),
+            supportedEfforts: supportedEfforts(for: model, in: account, limits: limits, in: defaults),
             supportedTiers: account.serviceTiers?[model] ?? [],
             contextWindow: limits?.contextWindow,
         )

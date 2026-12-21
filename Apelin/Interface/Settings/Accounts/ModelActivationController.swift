@@ -76,7 +76,7 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
             }
             guard usesAPIKey else { return .checkmark(model, title: model, selected: isSelected, onSelect: onSelect) }
             let limits = ModelLimitsStore.limits(for: account.provider, model: model)
-            let modelEfforts = efforts(for: model)
+            let modelEfforts = limits?.reasoning == false ? [] : efforts(for: model)
             let detail = Self.summary(efforts: modelEfforts, limits: limits)
             // Leading checkmark keeps names aligned; trailing menu opens reasoning effort and token limits settings.
             return .value(
@@ -163,7 +163,8 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
 
     @objc private dynamic func showLimits(of model: String) {
         guard !saving else { return }
-        let catalogSupportsReasoning = !ComposerModelSelection.catalogEfforts(for: model, in: account).isEmpty
+        let catalogSupportsReasoning = reasoningEfforts[model].map { !$0.isEmpty }
+            ?? !ComposerModelSelection.catalogEfforts(for: model, in: account).isEmpty
         let page = ModelLimitsController(
             provider: account.provider,
             model: model,
