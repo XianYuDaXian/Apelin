@@ -78,7 +78,7 @@ enum ProviderModels {
         let live = WorkBuddyEffortCache.shared.efforts(for: provider.storeID) ?? [:]
         guard !catalogModels.isEmpty else { return live }
         let bundled = Dictionary(uniqueKeysWithValues: catalogModels.filter(\.reasoning).map {
-            ($0.id, supportedThinkingLevels($0).compactMap { AgentReasoningEffort(rawValue: $0.rawValue) })
+            ($0.id, supportedThinkingLevels($0).map { AgentReasoningEffort(rawValue: $0.rawValue) })
         })
         return bundled.merging(live) { _, latest in latest }
     }
@@ -112,7 +112,7 @@ enum ProviderModels {
             if let live = try? await WorkBuddyModels.fetch(site: site, credentials: credentials), !live.isEmpty {
                 var levels: [String: [AgentReasoningEffort]] = [:]
                 for listing in live where levels[listing.model.id] == nil {
-                    levels[listing.model.id] = supportedThinkingLevels(listing.model).compactMap { AgentReasoningEffort(rawValue: $0.rawValue) }
+                    levels[listing.model.id] = supportedThinkingLevels(listing.model).map { AgentReasoningEffort(rawValue: $0.rawValue) }
                 }
                 WorkBuddyEffortCache.shared.store(levels, for: provider.storeID)
                 return live.map(\.model.id)

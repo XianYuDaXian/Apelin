@@ -83,7 +83,11 @@ enum SignInKeyForms {
 
     static let all: [Form] = [
         Form(provider: .anthropic, fields: [KeyField(field: .apiKey, required: true, placeholder: "sk-ant-api03-…"), KeyField(field: .baseURL, required: false, defaultValue: "https://api.anthropic.com")]),
-        Form(provider: .openAI, fields: [KeyField(field: .apiKey, required: true, placeholder: "sk-proj-…"), KeyField(field: .baseURL, required: false, defaultValue: "https://api.openai.com")]),
+        Form(provider: .openAI, fields: [
+            KeyField(field: .apiKey, required: true, placeholder: "sk-proj-…"),
+            KeyField(field: .baseURL, required: false, defaultValue: "https://api.openai.com"),
+            KeyField(field: .responsesTransport, required: false, defaultValue: AgentResponsesTransport.auto.rawValue),
+        ]),
         Form(provider: .google, fields: [KeyField(field: .apiKey, required: true, placeholder: "AIza…"), KeyField(field: .baseURL, required: false, defaultValue: "https://generativelanguage.googleapis.com")]),
         Form(provider: .deepSeek, fields: [KeyField(field: .apiKey, required: true, placeholder: "sk-…"), KeyField(field: .baseURL, required: false, defaultValue: DeepSeekProvider.baseURL)]),
         Form(provider: .openCodeGo, fields: [KeyField(field: .apiKey, required: true, placeholder: "oc_sk_…"), KeyField(field: .defaultModel, required: false, placeholder: "glm-5.3")]),

@@ -18,6 +18,7 @@ enum AgentSessionEvent: Sendable, Hashable, Codable {
     case thinkingDelta(String)
     case toolCallPreparing
     case messageFinished(text: String)
+    case regenerated
     case received(tokens: Int)
     case toolCallStarted(ToolCallRecord)
     case toolCallFinished(ToolResultRecord)

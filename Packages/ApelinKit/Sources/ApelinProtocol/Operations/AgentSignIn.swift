@@ -23,10 +23,16 @@ public enum AgentOpenAICompatibleAPI: String, Codable, Sendable, CaseIterable {
     case responses
 }
 
+/// How a Responses API account receives its streamed answers. HTTP uses SSE;
+/// automatic and WebSocket follow the provider's connection fallback policy.
+public enum AgentResponsesTransport: String, Codable, Sendable, CaseIterable {
+    case auto, sse, websocket
+}
+
 public enum AgentSignInField: String, Codable, Sendable, CaseIterable {
     case apiKey
     case baseURL = "baseUrl"
-    case defaultModel, callbackURL, apiFormat
+    case defaultModel, responsesTransport, callbackURL, apiFormat
 }
 
 public struct AgentAccount: Codable, Sendable, Equatable {

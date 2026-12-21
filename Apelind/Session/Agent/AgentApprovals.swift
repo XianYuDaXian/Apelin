@@ -276,6 +276,7 @@ actor AgentSessionTable {
         var project: ResolvedProject
         var mode: ApprovalMode
         var asksBeforeScreen = true
+        var codexOverlayEnabled = true
         var title: String?
         var createdAt: Date
         var approvals: [String: ApprovalDecision] = [:]
@@ -322,6 +323,10 @@ actor AgentSessionTable {
 
     func setAsksBeforeScreen(_ asks: Bool, session: String) {
         entries[session]?.asksBeforeScreen = asks
+    }
+
+    func setCodexOverlay(_ enabled: Bool, session: String) {
+        entries[session]?.codexOverlayEnabled = enabled
     }
 
     func descendantSessionIDs(of parentSessionID: String) -> [String] {

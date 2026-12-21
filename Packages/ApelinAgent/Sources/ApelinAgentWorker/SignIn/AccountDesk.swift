@@ -115,7 +115,8 @@ actor AccountDesk {
                 values[field.field.rawValue] = credentials.access
             } else if case let .string(value)? = credentials.extras[field.field.rawValue],
                       !value.isEmpty,
-                      field.field != .apiFormat || AgentOpenAICompatibleAPI(rawValue: value) != nil
+                      field.field != .apiFormat || AgentOpenAICompatibleAPI(rawValue: value) != nil,
+                      field.field != .responsesTransport || AgentResponsesTransport(rawValue: value) != nil
             {
                 values[field.field.rawValue] = value
             } else if let value = field.defaultValue {
@@ -272,6 +273,8 @@ actor AccountDesk {
                 guard value.count <= 256, !value.unicodeScalars.contains(where: Self.isSpaceOrControl) else { throw ApelinError(.badRequest, "Enter a valid model ID without spaces or line breaks.") }
             case .apiFormat:
                 guard AgentOpenAICompatibleAPI(rawValue: value) != nil else { throw ApelinError(.badRequest, "Choose a supported API format.") }
+            case .responsesTransport:
+                guard AgentResponsesTransport(rawValue: value) != nil else { throw ApelinError(.badRequest, "Choose a valid Responses transport.") }
             case .callbackURL:
                 throw ApelinError(.badRequest, "\(provider.rawValue) does not ask for \(field.field.rawValue)")
             }
@@ -286,6 +289,7 @@ actor AccountDesk {
         case .baseURL: "Enter the endpoint address."
         case .defaultModel: "Enter a model ID."
         case .apiFormat: "Choose an API format."
+        case .responsesTransport: "Choose a Responses transport."
         case .callbackURL: "Paste the address the browser opened."
         }
     }
@@ -296,7 +300,7 @@ actor AccountDesk {
 
     static func apiKeyCredentials(_ values: [AgentSignInField: String]) -> OAuthCredentials {
         var credentials = OAuthCredentials(access: values[.apiKey] ?? "", refresh: "", expires: .max)
-        for field in [AgentSignInField.baseURL, .defaultModel, .apiFormat] {
+        for field in [AgentSignInField.baseURL, .defaultModel, .apiFormat, .responsesTransport] {
             if let value = values[field] {
                 credentials.extras[field.rawValue] = .string(value)
             }

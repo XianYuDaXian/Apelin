@@ -14,6 +14,8 @@ enum AgentHandler {
         case .agentSteer: return await forward(request, AgentSteerRequest.self, host: host) { $0.sessionID }
         case .agentAbort: return await abort(request, host: host)
         case .agentCompact: return await forward(request, AgentCompactRequest.self, host: host) { $0.sessionID }
+        case .agentRegenerate: return await forward(request, AgentRegenerateRequest.self, host: host) { $0.sessionID }
+        case .agentModelSwitch: return await forward(request, AgentModelSwitchRequest.self, host: host) { $0.sessionID }
         case .agentApprove: return await approve(request, host: host)
         case .agentUpdatePolicy: return await updatePolicy(request, host: host)
         case .agentAttach: return await attach(request, host: host)
@@ -158,6 +160,8 @@ enum AgentHandler {
             resolved.projectName = project.name
             let asksBeforeScreen = ScreenConsent.asks(open.asksBeforeScreen)
             resolved.asksBeforeScreen = asksBeforeScreen
+            let codexOverlayEnabled = CodexOverlaySwitch.enabled(open.codexOverlayEnabled)
+            resolved.codexOverlayEnabled = codexOverlayEnabled
             let handle = await host.registry.create(kind: .agent, owner: .agent, ownerKey: sessionID)
             await host.notices.opened(session: sessionID, task: handle.taskID, headless: open.closeWhenFinished == true)
             await host.approvals.setMode(open.approvalMode, session: sessionID)
@@ -187,7 +191,8 @@ enum AgentHandler {
             await AgentSessionTable.shared.add(
                 AgentSessionTable.Entry(
                     sessionID: sessionID, task: handle, project: project, mode: open.approvalMode,
-                    asksBeforeScreen: asksBeforeScreen, title: title ?? existing?.title, createdAt: Date(),
+                    asksBeforeScreen: asksBeforeScreen, codexOverlayEnabled: codexOverlayEnabled,
+                    title: title ?? existing?.title, createdAt: Date(),
                     parentSessionID: opener?.sessionID ?? existing?.parentSessionID ?? saved?.parentSessionID,
                     depth: opener.map { $0.depth + 1 } ?? existing?.depth ?? saved?.depth ?? 0,
                 ),
@@ -195,12 +200,13 @@ enum AgentHandler {
             )
             if let opener,
                let latestOpener = await AgentSessionTable.shared.entry(opener.sessionID),
-               latestOpener.mode != open.approvalMode || latestOpener.asksBeforeScreen != asksBeforeScreen
+               latestOpener.mode != open.approvalMode || latestOpener.asksBeforeScreen != asksBeforeScreen || latestOpener.codexOverlayEnabled != codexOverlayEnabled
             {
                 let syncUpdate = AgentUpdatePolicyRequest(
                     sessionID: sessionID,
                     approvalMode: latestOpener.mode,
                     asksBeforeScreen: latestOpener.asksBeforeScreen,
+                    codexOverlayEnabled: latestOpener.codexOverlayEnabled,
                 )
                 if let syncWire = try? WireRequest(syncUpdate) {
                     let syncRequest = HostRequest(request: syncWire, descriptors: [], caller: .app)
@@ -238,9 +244,12 @@ enum AgentHandler {
             wire.requestID = request.requestID
         } catch { return request.fail(error) }
         let reply = await deliver(request, wire, to: prompt.sessionID, host: host) {
-            // Apply mode/screen updates before forwarding so early tool calls observe them.
+            // Apply mode/screen/overlay updates before forwarding so early tool calls observe them.
             if let asks = prompt.asksBeforeScreen {
                 await AgentSessionTable.shared.setAsksBeforeScreen(asks, session: prompt.sessionID)
+            }
+            if let overlay = prompt.codexOverlayEnabled {
+                await AgentSessionTable.shared.setCodexOverlay(overlay, session: prompt.sessionID)
             }
             guard let mode = prompt.approvalMode else { return }
             await host.approvals.setMode(mode, session: prompt.sessionID)
@@ -319,7 +328,7 @@ enum AgentHandler {
         if case .success = reply.0.result {
             let children = await AgentSessionTable.shared.descendantSessionIDs(of: update.sessionID)
             for childID in children {
-                let childUpdate = AgentUpdatePolicyRequest(sessionID: childID, approvalMode: update.approvalMode, asksBeforeScreen: update.asksBeforeScreen)
+                let childUpdate = AgentUpdatePolicyRequest(sessionID: childID, approvalMode: update.approvalMode, asksBeforeScreen: update.asksBeforeScreen, codexOverlayEnabled: update.codexOverlayEnabled)
                 guard let childWire = try? WireRequest(childUpdate) else { continue }
                 let childHostRequest = HostRequest(request: childWire, descriptors: [], caller: .app)
                 _ = await applyPolicy(childUpdate, request: childHostRequest, host: host)
@@ -332,6 +341,9 @@ enum AgentHandler {
         await deliver(request, request.request, to: update.sessionID, host: host) {
             if let asks = update.asksBeforeScreen {
                 await AgentSessionTable.shared.setAsksBeforeScreen(asks, session: update.sessionID)
+            }
+            if let overlay = update.codexOverlayEnabled {
+                await AgentSessionTable.shared.setCodexOverlay(overlay, session: update.sessionID)
             }
             if let mode = update.approvalMode {
                 await host.approvals.setMode(mode, session: update.sessionID)
