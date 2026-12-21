@@ -38,6 +38,9 @@ struct ComposerModelSelection: Codable, Equatable {
         if limits?.reasoning == false {
             return []
         }
+        if account.isAPIKeyAccount, let override = EnabledModels.reasoningEffortOverrides(for: account.provider, in: defaults)[model] {
+            if !override.isEmpty || limits?.reasoning != true { return override }
+        }
         let catalog = catalogEfforts(for: model, in: account, in: defaults)
         if !catalog.isEmpty {
             return catalog
@@ -50,7 +53,7 @@ struct ComposerModelSelection: Codable, Equatable {
         return Self(
             provider: account.provider,
             model: model,
-            supportedEfforts: EnabledModels.reasoningEfforts(for: model, in: account, limits: limits, in: defaults),
+            supportedEfforts: supportedEfforts(for: model, in: account, limits: limits, in: defaults),
             supportedTiers: account.serviceTiers?[model] ?? [],
             contextWindow: limits?.contextWindow,
         )
