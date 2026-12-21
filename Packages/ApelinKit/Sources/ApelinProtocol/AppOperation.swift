@@ -12,9 +12,9 @@ public enum AppOperation: String, Codable, CaseIterable, Sendable {
     case logStream, crashList, crashOpen, crashSymbolicate
     case confirmLoaded, confirmLoadedAttach, confirmLoadedCancel, captureScreen, readUITree, uiAction
     case devicePasscodeState, devicePasscodeSave, devicePasscodeRemove
-    case agentOpen, agentPrompt, agentSteer, agentAbort, agentCompact, agentApprove, agentUpdatePolicy, agentAttach, agentList, agentClose
+    case agentOpen, agentPrompt, agentSteer, agentAbort, agentCompact, agentRegenerate, agentApprove, agentUpdatePolicy, agentAttach, agentList, agentClose
     case agentRunCode, agentCredentialImport, agentAccountList, agentSkillList, agentAPIConfiguration
-    case agentModelList, agentModelActivate, agentSignIn, agentSignInRespond, agentSignInCancel, agentSignOut
+    case agentModelList, agentModelActivate, agentModelSwitch, agentSignIn, agentSignInRespond, agentSignInCancel, agentSignOut
     case toolHostOpen, toolHostClose, toolHostCall
     case gitStatus, gitDiff, gitStage, gitUnstage, gitCommit, gitInit, gitClone, gitCloneInto, gitFetch, gitPull, gitPush
     case gitSettings, gitAuthorSet, gitCredentialSet, gitCredentialRemove, gitRepositoryCreate, gitRepositoryFork
@@ -40,9 +40,9 @@ public enum AppOperation: String, Codable, CaseIterable, Sendable {
         case .logStream, .crashList, .crashOpen, .crashSymbolicate: .logs
         case .confirmLoaded, .confirmLoadedAttach, .confirmLoadedCancel, .captureScreen, .readUITree, .uiAction,
              .devicePasscodeState, .devicePasscodeSave, .devicePasscodeRemove: .diagnostics
-        case .agentOpen, .agentPrompt, .agentSteer, .agentAbort, .agentCompact, .agentApprove, .agentUpdatePolicy, .agentAttach, .agentList,
+        case .agentOpen, .agentPrompt, .agentSteer, .agentAbort, .agentCompact, .agentRegenerate, .agentApprove, .agentUpdatePolicy, .agentAttach, .agentList,
              .agentClose, .agentRunCode, .agentCredentialImport, .agentAccountList, .agentSkillList, .agentAPIConfiguration,
-             .agentModelList, .agentModelActivate, .agentSignIn, .agentSignInRespond, .agentSignInCancel, .agentSignOut: .agent
+             .agentModelList, .agentModelActivate, .agentModelSwitch, .agentSignIn, .agentSignInRespond, .agentSignInCancel, .agentSignOut: .agent
         case .toolHostOpen, .toolHostClose, .toolHostCall: .toolHost
         case .gitStatus, .gitDiff, .gitStage, .gitUnstage, .gitCommit, .gitInit, .gitClone, .gitCloneInto, .gitFetch,
              .gitPull, .gitPush, .gitSettings, .gitAuthorSet, .gitCredentialSet, .gitCredentialRemove, .gitRepositoryCreate,
@@ -109,6 +109,7 @@ public enum AppOperation: String, Codable, CaseIterable, Sendable {
         case .agentSteer: AgentSteerRequest.self
         case .agentAbort: AgentAbortRequest.self
         case .agentCompact: AgentCompactRequest.self
+        case .agentRegenerate: AgentRegenerateRequest.self
         case .agentApprove: AgentApproveRequest.self
         case .agentUpdatePolicy: AgentUpdatePolicyRequest.self
         case .agentAttach: AgentAttachRequest.self
@@ -121,6 +122,7 @@ public enum AppOperation: String, Codable, CaseIterable, Sendable {
         case .agentAPIConfiguration: AgentAPIConfigurationRequest.self
         case .agentModelList: AgentModelListRequest.self
         case .agentModelActivate: AgentModelActivateRequest.self
+        case .agentModelSwitch: AgentModelSwitchRequest.self
         case .agentSignIn: AgentSignInRequest.self
         case .agentSignInRespond: AgentSignInRespondRequest.self
         case .agentSignInCancel: AgentSignInCancelRequest.self

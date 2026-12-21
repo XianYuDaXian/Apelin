@@ -179,9 +179,9 @@ enum Dispatcher {
             }
             return await host.forward(scoped, to: .diagnostics)
         // Agent
-        case .agentOpen, .agentPrompt, .agentSteer, .agentAbort, .agentCompact, .agentApprove, .agentUpdatePolicy, .agentAttach,
+        case .agentOpen, .agentPrompt, .agentSteer, .agentAbort, .agentCompact, .agentRegenerate, .agentApprove, .agentUpdatePolicy, .agentAttach,
              .agentList, .agentClose, .agentRunCode, .agentCredentialImport, .agentAccountList, .agentSkillList,
-             .agentAPIConfiguration, .agentModelList, .agentModelActivate, .agentSignIn, .agentSignInRespond,
+             .agentAPIConfiguration, .agentModelList, .agentModelActivate, .agentModelSwitch, .agentSignIn, .agentSignInRespond,
              .agentSignInCancel, .agentSignOut:
             return await AgentHandler.handle(request, host: host)
         }

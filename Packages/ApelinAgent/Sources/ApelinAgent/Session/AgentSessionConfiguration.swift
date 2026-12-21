@@ -1,7 +1,4 @@
-import enum ApelinProtocol.AgentContextBudget
-import struct ApelinProtocol.AgentModelLimits
-import enum ApelinProtocol.AgentProvider
-import enum ApelinProtocol.AgentToolName
+import ApelinProtocol
 import struct ApelinToolCore.ToolManifestPolicy
 import Foundation
 import KWWKAgent
@@ -17,6 +14,12 @@ struct AgentSessionConfiguration: Sendable {
     var approval: ApprovalPolicy
     var dataRoot: ApelinDataRoot = .current
     var thinking: ThinkingLevel = .off
+    /// 用户自选的非标准推理强度原始值；内置值时为 nil。
+    var reasoningEffortRaw: String?
+    /// The reader explicitly chose Off in a model capability override.
+    var explicitReasoningOff = false
+    /// Legacy per-model context window override; nil uses catalog or `modelLimits`.
+    var contextWindow: Int?
     var serviceTier: ServiceTier?
     var modelLimits: AgentModelLimits?
     var maxTurns: Int?
@@ -25,6 +28,21 @@ struct AgentSessionConfiguration: Sendable {
     var network: NetworkPath = .system
     var hostRestarted = false
     var toolExtensionPolicy = ToolManifestPolicy()
+    /// Codex delivery overlay in this session's system prompt. The app
+    /// sends it; the worker does not read UserDefaults for it.
+    var codexOverlayEnabled = true
+}
+
+/// 把协议层的推理强度转换成 kwwk 的已知级别；自定义值使用 high 作为载体，
+/// 真正的原始值由 Model.thinkingLevelMap 透传。
+enum AgentReasoningSelection {
+    static func thinkingLevel(for effort: AgentReasoningEffort?) -> ThinkingLevel {
+        guard let effort else { return .off }
+        if let known = ThinkingLevel(rawValue: effort.rawValue) {
+            return known
+        }
+        return .high
+    }
 }
 
 extension AgentModelLimits {
