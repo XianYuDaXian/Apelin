@@ -107,11 +107,14 @@ struct ChatIndexEntry: Codable, Sendable, Equatable {
 struct SessionReplay: Codable, Sendable {
     private static let userMessageKinds: Set<String> = ["prompt", "steer"]
     private static let compactionKind = "compactionStarted"
+    /// A reply asked again is new even though no user message follows it.
+    private static let retryKind = "regenerated"
 
     var cursor = EventSeq.start
     private var messageIDs: Set<UUID> = []
     private var unnamedMessages = 0
     private var compactions: Int?
+    private var retries: Int?
     private var waitingApprovals: Set<String>?
 
     init(of events: [TaskEvent]) {
@@ -129,7 +132,9 @@ struct SessionReplay: Codable, Sendable {
                 waiting.remove(approval)
             }
         }
-        (compactions, waitingApprovals) = (events.count { $0.kind == Self.compactionKind }, waiting)
+        compactions = events.count { $0.kind == Self.compactionKind }
+        retries = events.count { $0.kind == Self.retryKind }
+        waitingApprovals = waiting
     }
 
     mutating func resolvesWaitingApproval(_ event: TaskEvent) -> Bool {
@@ -141,7 +146,14 @@ struct SessionReplay: Codable, Sendable {
     }
 
     mutating func replays(_ event: TaskEvent) -> Bool {
-        guard !ChatTranscript.endsTask(event) else { return false }
+        if event.kind == Self.retryKind {
+            guard let remaining = retries, remaining > 0 else { return false }
+            retries = remaining - 1
+            return true
+        }
+        if ChatTranscript.endsTask(event) {
+            return (retries ?? 0) > 0
+        }
         if event.kind == Self.compactionKind {
             guard let remaining = compactions, remaining > 0 else { return false }
             compactions = remaining - 1

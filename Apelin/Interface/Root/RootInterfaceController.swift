@@ -15,6 +15,9 @@ final class RootInterfaceController: UIViewController, UINavigationControllerDel
     @objc private dynamic var opensChatAfterWelcome = false
     private var pendingLink: ApelinLink?
     @objc private dynamic var isResolvingLink = false
+    /// Files another app opened with Apelin, held until a conversation is on the page.
+    private var pendingSamples: [StagedSample] = []
+    @objc private dynamic var isDeliveringSamples = false
     @objc private dynamic var isSidebarHidden = false
     @objc private dynamic var drawerProgress: CGFloat = 0
     @objc private dynamic var panStart: CGFloat = 0
@@ -55,12 +58,16 @@ final class RootInterfaceController: UIViewController, UINavigationControllerDel
         super.init(nibName: nil, bundle: nil)
         sidebar.runtime = chatRuntime
         sidebar.onSelect = { [weak self] chat, picked in self?.open(chat, picked: picked) }
-        sidebar.onProjectsLoaded = { [weak self] in self?.restoreChatIfReady() }
+        sidebar.onProjectsLoaded = { [weak self] in
+            self?.restoreChatIfReady()
+            self?.deliverPendingSamples()
+        }
         sidebar.onSendPrompt = { [weak self] text in self?.chatController.sendPrompt(text) }
         chatRuntime.onChange = { [weak self] in
             guard let self else { return }
             sidebar.refresh()
             restoreChatIfReady()
+            deliverPendingSamples()
             chatController.refreshRuntime()
             ChatWidgetPublisher.shared.chatsChanged()
         }
@@ -166,6 +173,7 @@ final class RootInterfaceController: UIViewController, UINavigationControllerDel
                 opensChatAfterWelcome = true
             }
             restoreChatIfReady()
+            deliverPendingSamples()
         }
     }
 
@@ -274,6 +282,28 @@ final class RootInterfaceController: UIViewController, UINavigationControllerDel
         return true
     }
 
+    /// Files another app opened with Apelin (Filza, Fila, Files, a share sheet)
+    /// join the conversation on the page; with none, a new General chat starts for them.
+    func receiveSamples(_ samples: [StagedSample]) {
+        pendingSamples += samples
+        deliverPendingSamples()
+    }
+
+    @objc private dynamic func deliverPendingSamples() {
+        guard !isDeliveringSamples, !pendingSamples.isEmpty, chatRuntime.isLoaded, !WelcomeFlow.shouldPresent else {
+            return
+        }
+        isDeliveringSamples = true
+        defer { isDeliveringSamples = false }
+        if chatController.chat == nil {
+            open(chatRuntime.newChat(project: nil, preferring: nil), picked: true)
+        }
+        guard chatController.chat != nil else { return }
+        let samples = pendingSamples
+        pendingSamples = []
+        chatController.receiveSamples(samples)
+    }
+
     private func open(_ chat: ChatSummary?, picked: Bool) {
         defer { syncViewedChat() }
         guard let chat else {
@@ -294,6 +324,7 @@ final class RootInterfaceController: UIViewController, UINavigationControllerDel
         if picked, drawerProgress > 0 {
             setDrawerOpen(false)
         }
+        deliverPendingSamples()
     }
 
     func open(_ link: ApelinLink) {

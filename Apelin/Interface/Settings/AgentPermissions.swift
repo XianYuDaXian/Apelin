@@ -24,6 +24,18 @@ enum AgentPermissions {
         }
     }
 
+    /// Codex delivery overlay. The app keeps it here; every open, prompt,
+    /// regenerate and policy update sends it, because the worker cannot read
+    /// this UserDefaults.
+    static var codexOverlayEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "agent.codexOverlayEnabled") as? Bool ?? true }
+        set {
+            guard newValue != codexOverlayEnabled else { return }
+            UserDefaults.standard.set(newValue, forKey: "agent.codexOverlayEnabled")
+            NotificationCenter.default.post(name: .agentPermissionsChanged, object: nil)
+        }
+    }
+
     static func title(for mode: ApprovalMode) -> String {
         switch mode {
         case .confirm: String(localized: "Strict")

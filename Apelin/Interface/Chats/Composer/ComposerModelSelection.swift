@@ -10,6 +10,7 @@ struct ComposerModelSelection: Codable, Equatable {
     var model: String
     var supportedEfforts: [AgentReasoningEffort]
     var supportedTiers: [AgentServiceTier]?
+    var contextWindow: Int?
 
     var effort: AgentReasoningEffort? {
         ComposerModelPreferences.effort.flatMap { supportedEfforts.contains($0) ? $0 : nil }
@@ -49,8 +50,9 @@ struct ComposerModelSelection: Codable, Equatable {
         return Self(
             provider: account.provider,
             model: model,
-            supportedEfforts: supportedEfforts(for: model, in: account, limits: limits, in: defaults),
+            supportedEfforts: EnabledModels.reasoningEfforts(for: model, in: account, limits: limits, in: defaults),
             supportedTiers: account.serviceTiers?[model] ?? [],
+            contextWindow: limits?.contextWindow,
         )
     }
 
@@ -99,7 +101,7 @@ enum ComposerModelPreferences {
     private static let standardTier = "standard"
 
     static var effort: AgentReasoningEffort? {
-        get { UserDefaults.standard.string(forKey: effortKey).flatMap(AgentReasoningEffort.init(rawValue:)) ?? legacy(in: .standard)?.effort }
+        get { UserDefaults.standard.string(forKey: effortKey).map(AgentReasoningEffort.init(rawValue:)) ?? legacy(in: .standard)?.effort }
         set {
             UserDefaults.standard.set(newValue?.rawValue, forKey: effortKey)
             NotificationCenter.default.post(name: .composerModelSelectionChanged, object: nil)

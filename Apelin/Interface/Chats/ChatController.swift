@@ -42,6 +42,11 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
     private lazy var branchPicker = ChatBranchPicker(bar: composer.modelBar, page: self) { [weak self] project in
         self?.runtime.records.values.contains { $0.summary.projectName == project && ($0.summary.isWorking || $0.isSending) } ?? false
     }
+    /// A retry is on its way to the session; another tap waits for it.
+    @objc private dynamic var isRetrying = false
+    /// The model switch already sent to the running turn, so a selection
+    /// notification does not send it twice.
+    private var appliedSwitch: (provider: AgentProvider, model: String, effort: AgentReasoningEffort?, tier: AgentServiceTier?, limits: AgentModelLimits?)?
 
     @objc private dynamic var distanceFromLatestMessage: CGFloat {
         max(0, messageList.maximumContentOffset.y - messageList.contentOffset.y)
@@ -463,6 +468,12 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
     }
 
     private func showTranscript(_ items: [ChatMessage]) {
+        if chat?.isWorking != true {
+            appliedSwitch = nil
+        }
+        if isRetrying, chat?.isWorking == true || !items.contains(where: \.canRetry) {
+            isRetrying = false
+        }
         if let page = tracePage, let message = items.first(where: { $0.id == page.messageID }) {
             page.show(message)
         }
@@ -475,6 +486,25 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
         composer.modelBar.setModelName(selection?.model)
         composer.modelBar.setEfforts(selection?.supportedEfforts ?? [], selected: selection?.effort)
         composer.modelBar.setTiers(selection?.supportedTiers ?? [], selected: selection?.tier)
+        applyModelWhileWorking(selection)
+    }
+
+    /// A switch during a run lands at the next request of that run; the
+    /// answer in flight is not interrupted. Idle, the next prompt carries it.
+    private func applyModelWhileWorking(_ selection: ComposerModelSelection?) {
+        guard let chat, chat.isWorking, let selection else { return }
+        let key = (selection.provider, selection.model, selection.effort, selection.tier, selection.limits)
+        if let appliedSwitch, appliedSwitch == key { return }
+        appliedSwitch = key
+        let id = chat.id
+        Task {
+            do {
+                try await runtime.switchModel(id, selection)
+            } catch {
+                appliedSwitch = nil
+                presentNotice(title: "Models Unavailable", message: error.readableMessage)
+            }
+        }
     }
 
     @objc private dynamic func scrollToLatest() {
@@ -519,6 +549,16 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
         }
 
         var groups: [UIMenu] = []
+
+        if message.canRetry, chat?.isWorking == false, !isRetrying {
+            groups.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: String(localized: "Retry"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+                    guard let self, chat?.id == chatID, let last = messages.last,
+                          last.id == messageID, last.canRetry else { return }
+                    retryLastAnswer()
+                },
+            ]))
+        }
 
         if message.role == .user, !message.text.isEmpty || !message.attachments.isEmpty {
             groups.append(UIMenu(options: .displayInline, children: [
@@ -765,6 +805,63 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
     @objc dynamic func sendPrompt(_ text: String) {
         guard chat != nil else { return }
         onComposerSubmit(draft: ComposerDraft(text: text)) {}
+    }
+
+    /// Asks the session to drop its last reply and answer again; the list
+    /// drops the old row when the session's `regenerated` event arrives.
+    @objc dynamic func retryLastAnswer() {
+        guard let chat, !chat.isWorking, !isRetrying else { return }
+        isRetrying = true
+        let id = chat.id
+        Task {
+            do {
+                try await runtime.regenerate(id)
+            } catch {
+                isRetrying = false
+                presentNotice(title: "Unable to Try Again", message: error.readableMessage)
+            }
+        }
+    }
+
+    /// Files another app opened with Apelin (`SampleInbox`), for this
+    /// conversation's composer. Each is read here, where its draft is, and
+    /// its staged copy is removed once it is attached; one that cannot be
+    /// attached stays where the notice names it.
+    func receiveSamples(_ samples: [StagedSample]) {
+        guard let chat, !samples.isEmpty else { return }
+        let chatID = chat.id
+        let draftID = composer.draft.id
+        Task { @MainActor in
+            var problems: [String] = []
+            for sample in samples {
+                do {
+                    let attachment = try await Task.detached(priority: .userInitiated) {
+                        try ComposerAttachmentImport.readAttachment(at: sample.url, name: sample.name)
+                    }.value
+                    if insert(attachment, in: chatID, draft: draftID) {
+                        try? FileManager.default.removeItem(at: sample.url.deletingLastPathComponent())
+                    }
+                } catch {
+                    problems.append("\(sample.name): \(error.readableMessage)\n\(sample.url.path)")
+                }
+            }
+            if !problems.isEmpty {
+                presentNotice(title: "Unable to Import File", message: problems.joined(separator: "\n"))
+            }
+        }
+    }
+
+    private func insert(_ attachment: ComposerAttachment, in chatID: UUID, draft draftID: UUID) -> Bool {
+        if chat?.id == chatID, composer.draft.id == draftID {
+            composer.insertAttachment(attachment)
+            return true
+        }
+        if var draft = runtime.records[chatID]?.draft, draft.id == draftID {
+            draft.attachments.append(attachment)
+            runtime.saveDraft(draft, for: chatID)
+            return true
+        }
+        return false
     }
 
     @objc private dynamic func updateLatestMessageButton() {

@@ -34,7 +34,7 @@ struct ChatTranscript {
 
     private static let endsAttempt: Set<String> = [
         "prompt", "steer", "message", "toolCall", "toolResult", "approvalRequested", "approvalResolved",
-        "error", "finished", "compactionStarted", "compactionFinished", TaskEvent.stateKind,
+        "error", "finished", "regenerated", "compactionStarted", "compactionFinished", TaskEvent.stateKind,
     ]
     private static let endsRecovery = endsAttempt.union(["messageStarted", "thinking", "toolCallPreparing", "text"])
 
@@ -160,6 +160,17 @@ struct ChatTranscript {
                 add(row)
             case "received":
                 receivedTokens = payload?["tokens"]?.doubleValue.map { Int($0) }
+            case "regenerated":
+                finishThinking(at: event.time)
+                if let last = rows.lastIndex(where: { $0.role == .assistant }) {
+                    rows.removeSubrange(last...)
+                    firstRows = firstRows.filter { $0.value < last }
+                    toolRows = toolRows.filter { $0.value < last }
+                }
+                assistant = nil
+                unanswered = rows.last?.id
+                isWorking = true
+                receivedTokens = nil
             case "finished",
                  TaskEvent.stateKind where Self.endsTask(event):
                 finishThinking(at: event.time)
@@ -208,6 +219,9 @@ struct ChatTranscript {
                 messages.append(Self.standIn(after: draft.id))
                 startsTurn = false
             }
+        }
+        if !isWorking, let last = messages.last, last.role == .assistant, !last.text.isEmpty, last.failure == nil {
+            messages[messages.count - 1].canRetry = true
         }
     }
 
