@@ -155,8 +155,61 @@ public extension AgentProvider {
     }
 }
 
-public enum AgentReasoningEffort: String, Codable, Sendable, CaseIterable {
-    case off, minimal, low, medium, high, xhigh, max
+/// 用供应商接受的原始值表示思考强度；内置档位之外的值也可保存。
+public struct AgentReasoningEffort: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
+    public var rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let off = Self(rawValue: "off")
+    public static let minimal = Self(rawValue: "minimal")
+    public static let low = Self(rawValue: "low")
+    public static let medium = Self(rawValue: "medium")
+    public static let high = Self(rawValue: "high")
+    public static let xhigh = Self(rawValue: "xhigh")
+    public static let max = Self(rawValue: "max")
+
+    public static let knownCases: [AgentReasoningEffort] = [
+        .off, .minimal, .low, .medium, .high, .xhigh, .max,
+    ]
+
+    /// 只关心内置档位的调用点仍可使用 allCases。
+    public static let allCases = knownCases
+
+    /// 是否为内置档位之外的值。
+    public var isCustom: Bool {
+        !Self.knownCases.contains(self)
+    }
+
+    /// 按自定义值在前或在后排序，并按原始值去重。
+    public static func ordered(
+        _ values: [AgentReasoningEffort],
+        customFirst: Bool,
+    ) -> [AgentReasoningEffort] {
+        var seen: Set<String> = []
+        var builtIn: [AgentReasoningEffort] = []
+        var custom: [AgentReasoningEffort] = []
+        for value in values where seen.insert(value.rawValue).inserted {
+            if value.isCustom {
+                custom.append(value)
+            } else {
+                builtIn.append(value)
+            }
+        }
+        return customFirst ? custom + builtIn : builtIn + custom
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        rawValue = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 public enum AgentServiceTier: String, Codable, Sendable, CaseIterable { case priority, ultrafast }
@@ -179,6 +232,7 @@ public struct AgentOpenRequest: OperationRequest {
     public var closeWhenFinished: Bool?
     public var title: String?
     public var hostRestarted: Bool?
+    public var codexOverlayEnabled: Bool?
 
     public init(
         projectID: String? = nil, projectName: String? = nil, temporaryID: String? = nil,
@@ -186,13 +240,14 @@ public struct AgentOpenRequest: OperationRequest {
         approvalMode: ApprovalMode = .confirm, asksBeforeScreen: Bool? = nil,
         reasoningEffort: AgentReasoningEffort? = nil, serviceTier: AgentServiceTier? = nil,
         modelLimits: AgentModelLimits? = nil, prompt: String? = nil, closeWhenFinished: Bool? = nil,
-        title: String? = nil, hostRestarted: Bool? = nil,
+        title: String? = nil, hostRestarted: Bool? = nil, codexOverlayEnabled: Bool? = nil,
     ) {
         self.projectID = projectID; self.projectName = projectName; self.temporaryID = temporaryID
         self.sessionID = sessionID; self.provider = provider; self.model = model
         self.approvalMode = approvalMode; self.asksBeforeScreen = asksBeforeScreen
         self.reasoningEffort = reasoningEffort; self.serviceTier = serviceTier; self.modelLimits = modelLimits
-        self.prompt = prompt; self.closeWhenFinished = closeWhenFinished; self.title = title; self.hostRestarted = hostRestarted
+        self.prompt = prompt; self.closeWhenFinished = closeWhenFinished; self.title = title
+        self.hostRestarted = hostRestarted; self.codexOverlayEnabled = codexOverlayEnabled
     }
 }
 
@@ -261,17 +316,19 @@ public struct AgentPromptRequest: OperationRequest {
     public var approvalMode: ApprovalMode?
     public var asksBeforeScreen: Bool?
     public var fromSessionID: String?
+    public var codexOverlayEnabled: Bool?
 
     public init(
         sessionID: String, text: String, messageID: UUID? = nil, attachments: [AgentInputAttachment]? = nil,
         provider: AgentProvider? = nil, model: String? = nil, reasoningEffort: AgentReasoningEffort? = nil,
         serviceTier: AgentServiceTier? = nil, modelLimits: AgentModelLimits? = nil, approvalMode: ApprovalMode? = nil,
-        asksBeforeScreen: Bool? = nil, fromSessionID: String? = nil,
+        asksBeforeScreen: Bool? = nil, fromSessionID: String? = nil, codexOverlayEnabled: Bool? = nil,
     ) {
         self.sessionID = sessionID; self.text = text; self.messageID = messageID; self.provider = provider
         self.model = model; self.reasoningEffort = reasoningEffort; self.serviceTier = serviceTier
         self.modelLimits = modelLimits; self.attachments = attachments; self.approvalMode = approvalMode
         self.asksBeforeScreen = asksBeforeScreen; self.fromSessionID = fromSessionID
+        self.codexOverlayEnabled = codexOverlayEnabled
     }
 
     /// Attachments one message carries, counting a video and its frames once.
@@ -320,6 +377,50 @@ public struct AgentCompactRequest: OperationRequest {
     }
 }
 
+/// 正在输出的回答改用新模型；飞行中的请求不动，下一笔模型请求才生效。
+public struct AgentModelSwitchRequest: OperationRequest {
+    public typealias Response = Acknowledged
+    public static let operation = AppOperation.agentModelSwitch
+    public var sessionID: String
+    public var provider: AgentProvider
+    public var model: String
+    public var reasoningEffort: AgentReasoningEffort?
+    public var serviceTier: AgentServiceTier?
+    public var modelLimits: AgentModelLimits?
+
+    public init(
+        sessionID: String, provider: AgentProvider, model: String,
+        reasoningEffort: AgentReasoningEffort? = nil, serviceTier: AgentServiceTier? = nil,
+        modelLimits: AgentModelLimits? = nil,
+    ) {
+        self.sessionID = sessionID; self.provider = provider; self.model = model
+        self.reasoningEffort = reasoningEffort; self.serviceTier = serviceTier; self.modelLimits = modelLimits
+    }
+}
+
+/// 丢掉上一条回答，用当前 composer 里的模型重新问一遍。
+public struct AgentRegenerateRequest: OperationRequest {
+    public typealias Response = Acknowledged
+    public static let operation = AppOperation.agentRegenerate
+    public var sessionID: String
+    public var provider: AgentProvider?
+    public var model: String?
+    public var reasoningEffort: AgentReasoningEffort?
+    public var serviceTier: AgentServiceTier?
+    public var modelLimits: AgentModelLimits?
+    public var codexOverlayEnabled: Bool?
+
+    public init(
+        sessionID: String, provider: AgentProvider? = nil, model: String? = nil,
+        reasoningEffort: AgentReasoningEffort? = nil, serviceTier: AgentServiceTier? = nil,
+        modelLimits: AgentModelLimits? = nil, codexOverlayEnabled: Bool? = nil,
+    ) {
+        self.sessionID = sessionID; self.provider = provider; self.model = model
+        self.reasoningEffort = reasoningEffort; self.serviceTier = serviceTier
+        self.modelLimits = modelLimits; self.codexOverlayEnabled = codexOverlayEnabled
+    }
+}
+
 public struct AgentCompactionResult: Codable, Sendable, Hashable {
     public enum Outcome: String, Codable, Sendable, Hashable { case compacted, tooShort, cancelled, failed }
 
@@ -353,9 +454,11 @@ public struct AgentUpdatePolicyRequest: OperationRequest {
     public var sessionID: String
     public var approvalMode: ApprovalMode?
     public var asksBeforeScreen: Bool?
+    public var codexOverlayEnabled: Bool?
 
-    public init(sessionID: String, approvalMode: ApprovalMode? = nil, asksBeforeScreen: Bool? = nil) {
-        self.sessionID = sessionID; self.approvalMode = approvalMode; self.asksBeforeScreen = asksBeforeScreen
+    public init(sessionID: String, approvalMode: ApprovalMode? = nil, asksBeforeScreen: Bool? = nil, codexOverlayEnabled: Bool? = nil) {
+        self.sessionID = sessionID; self.approvalMode = approvalMode
+        self.asksBeforeScreen = asksBeforeScreen; self.codexOverlayEnabled = codexOverlayEnabled
     }
 }
 
@@ -580,12 +683,34 @@ public extension ApelinService {
         _ = try await send(AgentCompactRequest(sessionID: sessionID))
     }
 
+    func agentRegenerate(
+        sessionID: String, provider: AgentProvider? = nil, model: String? = nil,
+        reasoningEffort: AgentReasoningEffort? = nil, serviceTier: AgentServiceTier? = nil,
+        modelLimits: AgentModelLimits? = nil, codexOverlayEnabled: Bool? = nil,
+    ) async throws {
+        _ = try await send(AgentRegenerateRequest(
+            sessionID: sessionID, provider: provider, model: model, reasoningEffort: reasoningEffort,
+            serviceTier: serviceTier, modelLimits: modelLimits, codexOverlayEnabled: codexOverlayEnabled,
+        ))
+    }
+
+    func agentModelSwitch(
+        sessionID: String, provider: AgentProvider, model: String,
+        reasoningEffort: AgentReasoningEffort? = nil, serviceTier: AgentServiceTier? = nil,
+        modelLimits: AgentModelLimits? = nil,
+    ) async throws {
+        _ = try await send(AgentModelSwitchRequest(
+            sessionID: sessionID, provider: provider, model: model, reasoningEffort: reasoningEffort,
+            serviceTier: serviceTier, modelLimits: modelLimits,
+        ))
+    }
+
     func agentApprove(sessionID: String, approvalID: String, decision: ApprovalDecision, scope: ApprovalScope? = nil, ownerVerified: Bool? = nil) async throws {
         _ = try await send(AgentApproveRequest(sessionID: sessionID, approvalID: approvalID, decision: decision, scope: scope, ownerVerified: ownerVerified))
     }
 
-    func agentUpdatePolicy(sessionID: String, approvalMode: ApprovalMode? = nil, asksBeforeScreen: Bool? = nil) async throws {
-        _ = try await send(AgentUpdatePolicyRequest(sessionID: sessionID, approvalMode: approvalMode, asksBeforeScreen: asksBeforeScreen))
+    func agentUpdatePolicy(sessionID: String, approvalMode: ApprovalMode? = nil, asksBeforeScreen: Bool? = nil, codexOverlayEnabled: Bool? = nil) async throws {
+        _ = try await send(AgentUpdatePolicyRequest(sessionID: sessionID, approvalMode: approvalMode, asksBeforeScreen: asksBeforeScreen, codexOverlayEnabled: codexOverlayEnabled))
     }
 
     func agentAttach(_ request: AgentAttachRequest) async throws -> TaskEventBatch {

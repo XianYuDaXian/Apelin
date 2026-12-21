@@ -47,15 +47,71 @@ struct ResolvedProvider: Sendable {
     var credentials: OAuthCredentials?
 }
 
+/// The account's Responses transport applies to every completion using it.
+enum ProviderTransport {
+    static func responses(model: Model, credentials: OAuthCredentials?) -> Transport? {
+        guard model.api == "openai-responses" || model.api == "openai-codex-responses",
+              case let .string(value)? = credentials?.extras[AgentSignInField.responsesTransport.rawValue],
+              let selection = AgentResponsesTransport(rawValue: value)
+        else { return nil }
+        return Transport(rawValue: selection.rawValue)
+    }
+}
+
+/// The context window chosen for a model in the app's model settings.
+enum ProviderModelWindow {
+    static func apply(_ contextWindow: Int?, to model: Model) -> Model {
+        guard let contextWindow, contextWindow > 0, contextWindow <= 10_000_000 else { return model }
+        var selected = model
+        selected.contextWindow = contextWindow
+        if selected.maxTokens > 0 {
+            selected.maxTokens = min(selected.maxTokens, contextWindow)
+        }
+        return selected
+    }
+}
+
+/// A selected effort is an explicit capability declared in the model settings.
+enum ProviderReasoning {
+    static func model(
+        _ model: Model,
+        level: ReasoningLevel?,
+        explicitOff: Bool = false,
+        reasoningEffortRaw: String? = nil,
+    ) -> Model {
+        guard level != nil || explicitOff else { return model }
+        var selected = model
+        selected.reasoning = true
+        var mapping = selected.thinkingLevelMap ?? [:]
+        // Keep provider-specific wire values; custom levels use their own name.
+        let key = level?.rawValue ?? "off"
+        if (mapping[key] ?? nil) == nil {
+            mapping[key] = level?.rawValue ?? "none"
+        }
+        if let reasoningEffortRaw,
+           !reasoningEffortRaw.isEmpty,
+           AgentReasoningEffort(rawValue: reasoningEffortRaw).isCustom {
+            mapping[level?.rawValue ?? "high"] = reasoningEffortRaw
+        }
+        selected.thinkingLevelMap = mapping
+        if selected.api == "openai-completions", selected.compat?.supportsReasoningEffort == nil {
+            var compat = selected.compat ?? ModelCompat()
+            compat.supportsReasoningEffort = true
+            selected.compat = compat
+        }
+        return selected
+    }
+}
+
 enum ProviderResolver {
     /// Bounds token exchange/renewal so an unresponsive provider does not stall open for kwwk's 5-minute default.
     static let exchangeWait: Duration = .seconds(20)
 
-    static func resolve(_ configuration: ProviderConfiguration, credentials: any CredentialSource, network: NetworkPath = .system, wait: Duration = exchangeWait, roster: WorkBuddyRoster = .shared) async throws -> ResolvedProvider {
+    static func resolve(_ configuration: ProviderConfiguration, credentials: any CredentialSource, contextWindow: Int? = nil, network: NetworkPath = .system, wait: Duration = exchangeWait, roster: WorkBuddyRoster = .shared) async throws -> ResolvedProvider {
         let stored = try await storedCredentials(configuration, in: credentials)
         guard let storeID = configuration.storeID else {
             guard case let .registered(model) = configuration else { preconditionFailure("unreachable") }
-            return ResolvedProvider(model: model, authResolver: nil)
+            return ResolvedProvider(model: ProviderModelWindow.apply(contextWindow, to: model), authResolver: nil)
         }
         // In-memory refreshers only; Kimi's identity avoids reading ~/.kwwk.
         let manager = OAuthManager(source: credentials, providers: KimiIdentity.refreshers())
@@ -77,7 +133,7 @@ enum ProviderResolver {
         {
             model = live
         }
-        return ResolvedProvider(model: model, authResolver: resolved.authResolver, credentials: stored)
+        return ResolvedProvider(model: ProviderModelWindow.apply(contextWindow, to: model), authResolver: resolved.authResolver, credentials: stored)
     }
 
     static func storedCredentials(_ configuration: ProviderConfiguration, in credentials: any CredentialSource) async throws -> OAuthCredentials? {

@@ -44,12 +44,17 @@ public enum AgentWorker {
                 if let asks = prompt.asksBeforeScreen {
                     await session.setAsksBeforeScreen(asks)
                 }
+                if let overlay = prompt.codexOverlayEnabled {
+                    await session.setCodexOverlay(overlay)
+                }
                 if let provider = prompt.provider {
                     do {
                         try await session.configure(
                             provider: AgentWorker.provider(AgentOpenRequest(provider: provider, model: prompt.model)),
                             agentProvider: provider,
-                            thinking: .init(rawValue: prompt.reasoningEffort?.rawValue ?? "off") ?? .off,
+                            thinking: AgentReasoningSelection.thinkingLevel(for: prompt.reasoningEffort),
+                            reasoningEffortRaw: prompt.reasoningEffort?.rawValue,
+                            explicitReasoningOff: prompt.reasoningEffort == .off,
                             serviceTier: AgentWorker.serviceTier(prompt.serviceTier),
                             modelLimits: prompt.modelLimits,
                             credentials: keychain,
@@ -84,6 +89,52 @@ public enum AgentWorker {
         case .agentSteer: await serveAcknowledged(AgentSteerRequest.self, request) { try await state.session($0.sessionID).steer($0.text) }
         case .agentAbort: await serveAcknowledged(AgentAbortRequest.self, request) { try await state.stop($0.sessionID) }
         case .agentCompact: await serveAcknowledged(AgentCompactRequest.self, request) { try await state.session($0.sessionID).compact() }
+        case .agentRegenerate:
+            await serveAcknowledged(AgentRegenerateRequest.self, request) { regenerate in
+                let session = try await state.session(regenerate.sessionID)
+                if let provider = regenerate.provider {
+                    do {
+                        try await session.configure(
+                            provider: AgentWorker.provider(AgentOpenRequest(provider: provider, model: regenerate.model)),
+                            agentProvider: provider,
+                            thinking: AgentReasoningSelection.thinkingLevel(for: regenerate.reasoningEffort),
+                            reasoningEffortRaw: regenerate.reasoningEffort?.rawValue,
+                            explicitReasoningOff: regenerate.reasoningEffort == .off,
+                            serviceTier: AgentWorker.serviceTier(regenerate.serviceTier),
+                            modelLimits: regenerate.modelLimits,
+                            credentials: keychain,
+                        )
+                    } catch let error as ProviderResolutionError { throw AgentWorker.signInError(error) }
+                    await state.modelChoice.set(
+                        provider: provider, model: regenerate.model, reasoningEffort: regenerate.reasoningEffort,
+                        serviceTier: regenerate.serviceTier, modelLimits: regenerate.modelLimits,
+                    )
+                }
+                if let overlay = regenerate.codexOverlayEnabled {
+                    await session.setCodexOverlay(overlay)
+                }
+                try await session.regenerate()
+            }
+        case .agentModelSwitch:
+            await serveAcknowledged(AgentModelSwitchRequest.self, request) { change in
+                let session = try await state.session(change.sessionID)
+                do {
+                    try await session.switchModel(
+                        provider: AgentWorker.provider(AgentOpenRequest(provider: change.provider, model: change.model)),
+                        agentProvider: change.provider,
+                        thinking: AgentReasoningSelection.thinkingLevel(for: change.reasoningEffort),
+                        reasoningEffortRaw: change.reasoningEffort?.rawValue,
+                        explicitReasoningOff: change.reasoningEffort == .off,
+                        serviceTier: AgentWorker.serviceTier(change.serviceTier),
+                        modelLimits: change.modelLimits,
+                        credentials: keychain,
+                    )
+                } catch let error as ProviderResolutionError { throw AgentWorker.signInError(error) }
+                await state.modelChoice.set(
+                    provider: change.provider, model: change.model, reasoningEffort: change.reasoningEffort,
+                    serviceTier: change.serviceTier, modelLimits: change.modelLimits,
+                )
+            }
         case .agentApprove: await serveAcknowledged(AgentApproveRequest.self, request) { try await state.approve($0) }
         case .agentUpdatePolicy:
             await serveAcknowledged(AgentUpdatePolicyRequest.self, request) { update in
@@ -93,6 +144,9 @@ public enum AgentWorker {
                 }
                 if let asks = update.asksBeforeScreen {
                     await session.setAsksBeforeScreen(asks)
+                }
+                if let overlay = update.codexOverlayEnabled {
+                    await session.setCodexOverlay(overlay)
                 }
             }
         case .agentClose: await serveAcknowledged(AgentCloseRequest.self, request) { _ = try await state.session($0.sessionID); await state.close(.succeeded, message: "closed") }
@@ -207,9 +261,11 @@ actor WorkerState {
                     id: sessionID, project: identity, temporaryID: open.temporaryID, provider: AgentWorker.provider(open),
                     agentProvider: open.provider ?? .githubCopilot,
                     approval: ApprovalPolicy(mode: open.approvalMode, asksBeforeScreen: ScreenConsent.asks(open.asksBeforeScreen)),
-                    dataRoot: dataRoot, thinking: .init(rawValue: open.reasoningEffort?.rawValue ?? "off") ?? .off,
+                    dataRoot: dataRoot, thinking: AgentReasoningSelection.thinkingLevel(for: open.reasoningEffort),
+                    reasoningEffortRaw: open.reasoningEffort?.rawValue, explicitReasoningOff: open.reasoningEffort == .off,
                     serviceTier: AgentWorker.serviceTier(open.serviceTier), modelLimits: open.modelLimits,
                     installRoot: context.assignment.installRoot, hostRestarted: open.hostRestarted == true,
+                    codexOverlayEnabled: CodexOverlaySwitch.enabled(open.codexOverlayEnabled),
                 ),
                 host: HostClient(service: context.host, sessionID: sessionID, project: identity, projectURL: projectURL, projectsURL: dataRoot.projects, modelChoice: modelChoice),
                 credentials: AgentWorker.keychain,
@@ -360,6 +416,7 @@ actor EventRelay {
         case let .textDelta(text): return [("text", .object(["text": .string(text)]))]
         case let .thinkingDelta(text): return [("thinking", .object(["text": .string(text)]))]
         case let .messageFinished(text): return [("message", .object(["text": .string(text)]))]
+        case .regenerated: return [("regenerated", nil)]
         case let .received(tokens): return [("received", .object(["tokens": .number(Double(tokens))]))]
         case let .toolCallStarted(call):
             return [("toolCall", .object(["id": .string(call.id), "tool": .string(call.name), "arguments": .string(ToolArgumentRedaction.redacted(call.arguments, tool: call.name))]))]

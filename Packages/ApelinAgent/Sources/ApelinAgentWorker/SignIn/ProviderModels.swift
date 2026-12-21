@@ -67,7 +67,7 @@ enum ProviderModels {
     /// The levels each model offers, empty for one that does not reason.
     static func reasoningEfforts(of models: [Model]) -> [String: [AgentReasoningEffort]] {
         Dictionary(models.map { model in
-            (model.id, model.reasoning ? supportedThinkingLevels(model).compactMap { AgentReasoningEffort(rawValue: $0.rawValue) } : [])
+            (model.id, model.reasoning ? supportedThinkingLevels(model).map { AgentReasoningEffort(rawValue: $0.rawValue) } : [])
         }) { first, _ in first }
     }
 
