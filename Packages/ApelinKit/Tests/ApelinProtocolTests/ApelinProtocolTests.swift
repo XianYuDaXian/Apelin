@@ -18,9 +18,14 @@ final class OperationTableTests: XCTestCase {
     }
 
     func testSignInAndProviderWireNames() throws {
-        let typed = AgentSignInRespondRequest(taskID: TaskID("t"), fields: [.apiKey: "k", .baseURL: "u", .defaultModel: "m", .apiFormat: AgentOpenAICompatibleAPI.responses.rawValue])
-        XCTAssertEqual(typed.values, ["apiKey": "k", "baseUrl": "u", "defaultModel": "m", "apiFormat": "responses"])
+        let typed = AgentSignInRespondRequest(taskID: TaskID("t"), fields: [.apiKey: "k", .baseURL: "u", .defaultModel: "m", .apiFormat: AgentOpenAICompatibleAPI.responses.rawValue, .responsesTransport: AgentResponsesTransport.sse.rawValue])
+        XCTAssertEqual(typed.values, ["apiKey": "k", "baseUrl": "u", "defaultModel": "m", "apiFormat": "responses", "responsesTransport": "sse"])
         XCTAssertEqual(AgentSignInField.apiFormat.rawValue, "apiFormat")
+        XCTAssertEqual(AgentSignInField.responsesTransport.rawValue, "responsesTransport")
+        XCTAssertEqual(AgentResponsesTransport.allCases.map(\.rawValue), ["auto", "sse", "websocket"])
+        for transport in AgentResponsesTransport.allCases {
+            XCTAssertEqual(try JSONCoding.decode(AgentResponsesTransport.self, from: JSONCoding.encode(transport)), transport)
+        }
         XCTAssertEqual(AgentOpenAICompatibleAPI.allCases.map(\.rawValue), ["chatCompletions", "responses"])
         for format in AgentOpenAICompatibleAPI.allCases {
             XCTAssertEqual(try JSONCoding.decode(AgentOpenAICompatibleAPI.self, from: JSONCoding.encode(format)), format)
@@ -125,8 +130,13 @@ final class OperationTableTests: XCTestCase {
         XCTAssertNil(mobile.asRoot)
         XCTAssertEqual(try WireRequest(AgentApproveRequest(sessionID: "s", approvalID: "a", decision: .approve, ownerVerified: true)).decode(AgentApproveRequest.self).ownerVerified, true)
         XCTAssertNil(try JSONCoding.decode(AgentApproveRequest.self, from: Data(#"{"sessionID":"s","approvalID":"a","decision":"approve"}"#.utf8)).ownerVerified)
-        let pol = try WireRequest(AgentUpdatePolicyRequest(sessionID: "s", approvalMode: .relaxed, asksBeforeScreen: false)).decode(AgentUpdatePolicyRequest.self)
-        XCTAssertEqual(pol.sessionID, "s"); XCTAssertEqual(pol.approvalMode, .relaxed); XCTAssertEqual(pol.asksBeforeScreen, false)
+        let pol = try WireRequest(AgentUpdatePolicyRequest(sessionID: "s", approvalMode: .relaxed, asksBeforeScreen: false, codexOverlayEnabled: false)).decode(AgentUpdatePolicyRequest.self)
+        XCTAssertEqual(pol.sessionID, "s"); XCTAssertEqual(pol.approvalMode, .relaxed); XCTAssertEqual(pol.asksBeforeScreen, false); XCTAssertEqual(pol.codexOverlayEnabled, false)
+        XCTAssertTrue(CodexOverlaySwitch.enabled(nil) && CodexOverlaySwitch.enabled(true) && !CodexOverlaySwitch.enabled(false))
+        let regen = try WireRequest(AgentRegenerateRequest(sessionID: "s", provider: .openAI, model: "gpt-5", reasoningEffort: .high, serviceTier: .priority, modelLimits: AgentModelLimits(contextWindow: 64000), codexOverlayEnabled: false)).decode(AgentRegenerateRequest.self)
+        XCTAssertEqual(regen.sessionID, "s"); XCTAssertEqual(regen.provider, .openAI); XCTAssertEqual(regen.model, "gpt-5"); XCTAssertEqual(regen.reasoningEffort, .high); XCTAssertEqual(regen.codexOverlayEnabled, false)
+        let switched = try WireRequest(AgentModelSwitchRequest(sessionID: "s", provider: .anthropic, model: "claude", reasoningEffort: AgentReasoningEffort(rawValue: "ultra-high"), modelLimits: AgentModelLimits(contextWindow: 128_000))).decode(AgentModelSwitchRequest.self)
+        XCTAssertEqual(switched.sessionID, "s"); XCTAssertEqual(switched.provider, .anthropic); XCTAssertEqual(switched.model, "claude"); XCTAssertEqual(switched.reasoningEffort?.rawValue, "ultra-high")
         let skillReq = try WireRequest(AgentSkillListRequest(includeBodies: false, name: "demo")).decode(AgentSkillListRequest.self)
         XCTAssertEqual(skillReq.includeBodies, false); XCTAssertEqual(skillReq.name, "demo")
         let legacySkill = try JSONCoding.decode(AgentSkill.self, from: Data(#"{"name":"s","description":"d","source":"user","body":"b","files":[]}"#.utf8))

@@ -419,6 +419,52 @@ struct CompactionAndLimitsTests {
         await refused.close()
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func `compaction summary uses low reasoning while native compaction follows session effort`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+
+        faux.setResponses(Self.longTurns() + [
+            .factory { context, options, _, model in
+                #expect(context.tools?.isEmpty == true)
+                #expect(options?.reasoning == .low)
+                #expect(options?.serviceTier == nil)
+                #expect(resolveThinkingLevel(model, .low) == "low")
+                return fauxAssistantMessage("The user built a tweak; the hook loads.")
+            },
+        ])
+        var model = faux.getModel()
+        model.reasoning = true
+        let summarySession = try await home.session(provider: .registered(model), mode: .confirm, thinking: .xhigh, serviceTier: .priority)
+        var summaryEvents = try await summarySession.events(afterSeq: 0).makeAsyncIterator()
+        try await Self.send(summarySession, ["one", "two", "three"])
+        try await summarySession.compact()
+        let summaryResult = try #require(await Self.nextCompaction(from: &summaryEvents))
+        #expect(summaryResult.outcome == .compacted)
+        await summarySession.close()
+
+        let base = try #require(await APIRegistry.shared.provider(scope: faux.provider, api: faux.api))
+        let recorder = CompactionEffortRecorder()
+        let source = "native-effort-\(UUID().uuidString)"
+        let probe = CompactionEffortProvider(api: faux.api, base: base, recorder: recorder)
+        await APIRegistry.shared.register(probe, scope: faux.provider, sourceId: source)
+        defer { Task { await APIRegistry.shared.unregisterSource(source) } }
+
+        faux.setResponses(Self.longTurns())
+        let nativeSession = try await home.session(provider: .registered(model), mode: .confirm, thinking: .xhigh)
+        var nativeEvents = try await nativeSession.events(afterSeq: 0).makeAsyncIterator()
+        try await Self.send(nativeSession, ["one", "two", "three"])
+        try await nativeSession.compact()
+        let nativeResult = try #require(await Self.nextCompaction(from: &nativeEvents))
+        #expect(nativeResult.outcome == .compacted)
+        let seen = await recorder.snapshot()
+        let seenModel = try #require(seen.model)
+        #expect(seen.reasoning == .xhigh && resolveThinkingLevel(seenModel, .xhigh) == "xhigh")
+        await nativeSession.close()
+    }
+
     private static func longTurns() -> [FauxResponseStep] {
         ["First", "Second", "Third"].map { .message(fauxAssistantMessage("\($0): " + longReply)) }
     }
@@ -440,5 +486,43 @@ struct CompactionAndLimitsTests {
             }
         }
         return nil
+    }
+}
+
+private actor CompactionEffortRecorder {
+    private var model: Model?
+    private var reasoning: ReasoningLevel?
+
+    func record(_ model: Model, _ options: StreamOptions?) {
+        self.model = model
+        reasoning = options?.reasoning
+    }
+
+    func snapshot() -> (model: Model?, reasoning: ReasoningLevel?) {
+        (model, reasoning)
+    }
+}
+
+private final class CompactionEffortProvider: APIProvider, NativeCompactionProvider, @unchecked Sendable {
+    let api: String
+    private let base: any APIProvider
+    private let recorder: CompactionEffortRecorder
+
+    init(api: String, base: any APIProvider, recorder: CompactionEffortRecorder) {
+        self.api = api
+        self.base = base
+        self.recorder = recorder
+    }
+
+    func stream(model: Model, context: Context, options: StreamOptions?) -> AssistantMessageStream {
+        base.stream(model: model, context: context, options: options)
+    }
+
+    func compact(model: Model, context: Context, instructions: String, options: StreamOptions?) async throws -> NativeCompactionResult? {
+        await recorder.record(model, options)
+        return NativeCompactionResult(
+            summary: "native summary",
+            payload: NativeCompactionPayload(model: model, items: [["type": "compaction", "encrypted_content": "opaque"]]),
+        )
     }
 }

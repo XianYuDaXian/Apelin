@@ -660,8 +660,15 @@ func screenConsentChecks() async {
     let c1 = try? AgentConversationRules.childOpen(AgentOpenRequest(approvalMode: .relaxed, asksBeforeScreen: false, prompt: "go"), opener: mixed, target: env.project)
     let c2 = try? AgentConversationRules.childOpen(AgentOpenRequest(approvalMode: .relaxed, asksBeforeScreen: true, prompt: "go"), opener: off, target: env.project)
     let p1 = try? AgentConversationRules.childPrompt(AgentPromptRequest(sessionID: off.sessionID, text: "go", asksBeforeScreen: false), sender: mixed, target: off, descriptorCount: 0)
-    let pApp = AgentConversationRules.appPrompt(AgentPromptRequest(sessionID: off.sessionID, text: "go", asksBeforeScreen: false))
+    let pApp = AgentConversationRules.appPrompt(AgentPromptRequest(sessionID: off.sessionID, text: "go", asksBeforeScreen: false, codexOverlayEnabled: false))
     check(!wtPass && appPass && !noSessPass && offTree && offTap && offIcli == .mobile(preset: nil) && !onAgain && offAgain && strictOffOK == .mobile(preset: nil) && frUnasked == nil && !frUnverified && frMob == nil && frRoot == .root && afterClose == nil && c1?.asksBeforeScreen == true && c2?.asksBeforeScreen == false && p1 != nil && p1?.asksBeforeScreen == nil && pApp.asksBeforeScreen == false, "screen consent toggles, app bypass, root icli, close cleanup and conversation inheritance")
+
+    // Codex delivery overlay inheritance and wire defaults
+    await env.table.setCodexOverlay(false, session: off.sessionID)
+    let overlayOff = await env.table.entry(off.sessionID)
+    let overlayChild = try? AgentConversationRules.childOpen(AgentOpenRequest(approvalMode: .relaxed, asksBeforeScreen: true, prompt: "go", codexOverlayEnabled: true), opener: overlayOff!, target: env.project)
+    let overlayOpen = try? JSONCoding.decode(AgentOpenRequest.self, from: Data(#"{"approvalMode":"relaxed"}"#.utf8))
+    check(c1?.codexOverlayEnabled == true && overlayChild?.codexOverlayEnabled == false && p1?.codexOverlayEnabled == nil && pApp.codexOverlayEnabled == false && CodexOverlaySwitch.enabled(overlayOpen?.codexOverlayEnabled), "codex overlay inheritance and wire defaults")
 
     // Issue #121: agentUpdatePolicy is app-only and descendant lookup reaches nested child chats
     check(CallerPolicy.allows(.app, .agentUpdatePolicy) && !CallerPolicy.allows(.worker(.agent, instance: "s"), .agentUpdatePolicy), "agentUpdatePolicy is restricted to app caller")

@@ -289,7 +289,56 @@ private func checkCoreTranscript() throws {
     print("ok: core transcript, streaming, recovery, failures, quiet stand-in, sending, compaction and tool titles")
 }
 
+private func checkRegenerate() {
+    var events: [TaskEvent] = [
+        prompt(1, "Check the project"),
+        event(2, "messageStarted"),
+        textEvent(3, "thinking", "Let me think."),
+        toolCall(4, "t1", "file_list", "{}"),
+        toolResult(5, "t1", "README.md"),
+        textEvent(6, "message", "First answer"),
+        event(7, "finished", ["reason": .string("completed")]),
+    ]
+    var t = transcript(events)
+    check(t.messages.last?.role == .assistant && t.messages.last?.canRetry == true, "idle last reply can retry")
+    check(t.messages.filter { $0.role == .assistant }.map(\.text) == ["First answer"])
+
+    events.append(event(8, "regenerated"))
+    let between = transcript(events)
+    check(between.isWorking)
+    check(!between.messages.contains { $0.role == .assistant && $0.text.contains("First answer") })
+    check(between.messages.contains { if case .thinking = $0.role { return true }; return false })
+
+    events += [
+        event(9, "messageStarted"),
+        textEvent(10, "text", "Second answer"),
+        textEvent(11, "message", "Second answer"),
+        event(12, "finished", ["reason": .string("completed")]),
+    ]
+    t = transcript(events)
+    check(t.messages.last?.role == .assistant && t.messages.last?.text == "Second answer" && t.messages.last?.canRetry == true)
+    check(t.messages.filter { $0.role == .assistant }.map(\.text) == ["Second answer"])
+    check(t.messages.filter { $0.role == .user }.count == 1)
+
+    // Replay skips prior retries and terminal states preceding a retry.
+    let retryEvents = [
+        prompt(1, "Hi", id: UUID()),
+        textEvent(2, "message", "One"),
+        stateEvent(3, .cancelled),
+        event(4, "regenerated"),
+        textEvent(5, "message", "Two"),
+        event(6, "finished", ["reason": .string("completed")]),
+    ]
+    var replay = SessionReplay(of: retryEvents)
+    for ev in retryEvents {
+        check(replay.replays(ev), "replays prior event \(ev.kind)")
+    }
+    check(!replay.replays(event(7, "regenerated")), "a new retry ends replay")
+    print("ok: regenerate transcript folding and replay")
+}
+
 try checkCoreTranscript()
+checkRegenerate()
 checkApprovalCards()
 checkToolCallDetail()
 checkTraceStep()
