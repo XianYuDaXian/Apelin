@@ -309,7 +309,11 @@ struct AccountDeskTests {
             (.anthropic, "anthropic-api-key", "sk-ant-SECRET", [.apiKey: "sk-ant-SECRET", .baseURL: ""], "api.anthropic.com", nil, nil, .array([
                 Self.fieldJSON("apiKey", secure: true, placeholder: "sk-ant-api03-…"), Self.fieldJSON("baseUrl", required: false, defaultValue: "https://api.anthropic.com"),
             ])),
-            (.openAI, "openai-api-key", "key-SECRET", [.apiKey: "key-SECRET"], "api.openai.com", nil, nil, nil),
+            (.openAI, "openai-api-key", "key-SECRET", [.apiKey: "key-SECRET"], "api.openai.com", nil, nil, .array([
+                Self.fieldJSON("apiKey", secure: true, placeholder: "sk-proj-…"),
+                Self.fieldJSON("baseUrl", required: false, defaultValue: "https://api.openai.com"),
+                Self.fieldJSON("responsesTransport", required: false, defaultValue: AgentResponsesTransport.auto.rawValue),
+            ])),
             (.google, "google-api-key", "key-SECRET", [.apiKey: "key-SECRET"], "generativelanguage.googleapis.com", nil, nil, nil),
             (.deepSeek, CredentialProviderID.deepSeek, "deepseek-SECRET", [.apiKey: "deepseek-SECRET"], "api.deepseek.com", "deepseek-flash", nil, nil),
             (.openCodeGo, OpenCodePlan.go.id, "oc_sk_SECRET", [.apiKey: "oc_sk_SECRET"], nil, OpenCodePlan.go.defaultModel, [.apiKey, .defaultModel], nil),
@@ -344,6 +348,15 @@ struct AccountDeskTests {
             #expect(removed == nil && kept == other)
         }
         #expect(AgentProvider.deepSeek.keyFields.first { $0.field == .baseURL }?.defaultValue == DeepSeekProvider.baseURL)
+
+        // OpenAI responsesTransport validation, storage, and configuration round-trip
+        let transportStore = DeliveredCredentialSource(), transportDesk = Self.makeDesk(store: transportStore)
+        let rec = try await Self.start(transportDesk, .openAI, id: "openai-transport")
+        await #expect(throws: ApelinError.self) { try await Self.respond(transportDesk, "openai-transport", [.apiKey: "sk-proj-1", .responsesTransport: "bogus"]) }
+        try await Self.finish(transportDesk, "openai-transport", [.apiKey: "sk-proj-1", .responsesTransport: AgentResponsesTransport.sse.rawValue], rec: rec)
+        let saved = try #require(await transportStore.credentials(for: "openai-api-key"))
+        #expect(saved.extras["responsesTransport"] == .string("sse"))
+        #expect(try await transportDesk.apiConfiguration(for: .openAI).values["responsesTransport"] == "sse")
     }
 
     @Test

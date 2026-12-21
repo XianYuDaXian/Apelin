@@ -43,6 +43,7 @@ app-harness)
     rel_sources=(
         Shared/RoothideRoot.swift
         Apelin/Application/DeviceOwnerCheck.swift
+        Apelin/Application/SampleInbox.swift
         Apelin/Interface/Chats/Messages/MessageImageLayout.swift
         Apelin/Interface/Chats/Messages/TokenClimb.swift
         Apelin/Interface/Chats/Composer/ComposerDropPolicy.swift
@@ -76,7 +77,8 @@ chat-transcript)
         Apelin/Interface/Root/SidebarOrder.swift Apelin/Interface/Root/ProjectMenuOrder.swift
         Apelin/Interface/Root/ChatRowAction.swift Apelin/Interface/Feedback/CompletedBuilds.swift
         Apelin/Interface/Feedback/StarPromptState.swift Apelin/Interface/Settings/Accounts/SignInProgress.swift
-        Apelin/Interface/Settings/Accounts/ModelLimitsStore.swift Apelin/Interface/Settings/Accounts/EnabledModels.swift
+        Apelin/Interface/Settings/Accounts/ModelLimitsStore.swift Apelin/Interface/Settings/Accounts/CustomReasoningEfforts.swift
+        Apelin/Interface/Settings/Accounts/EnabledModels.swift
         Apelin/Interface/Chats/Composer/ComposerModelSelection.swift Apelin/Interface/Chats/Composer/WebAddress.swift
         Apelin/Interface/Settings/LinkedPackage.swift
     )

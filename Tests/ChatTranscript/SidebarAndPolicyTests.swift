@@ -318,5 +318,20 @@ func checkAppPolicies() throws {
     ModelLimitsStore.remove(forName: AgentProvider.openAI.rawValue, in: limitsDefaults)
     check(ModelLimitsStore.limits(for: .openAI, model: "gpt-5.4", in: limitsDefaults) == nil)
     check(notifications == 4)
-    print("ok: completed builds, star prompt, sign-in elsewhere, web address, linked package and retired-provider cleanup")
+
+    // CustomReasoningEfforts and per-model API-key reasoning effort overrides
+    let effortSuite = "wiki.qaq.apelin.test.custom-efforts-\(UUID())", effortDefaults = UserDefaults(suiteName: effortSuite)!
+    defer { effortDefaults.removePersistentDomain(forName: effortSuite) }
+    check(CustomReasoningEfforts.add("ultra-high", in: effortDefaults))
+    check(!CustomReasoningEfforts.add("ultra-high", in: effortDefaults))
+    check(!CustomReasoningEfforts.add("high", in: effortDefaults))
+    check(!CustomReasoningEfforts.add("bad effort", in: effortDefaults))
+    check(CustomReasoningEfforts.options(in: effortDefaults).last == AgentReasoningEffort(rawValue: "ultra-high"))
+    CustomReasoningEfforts.setPosition(CustomReasoningEfforts.positionFirst, in: effortDefaults)
+    check(CustomReasoningEfforts.options(in: effortDefaults).first == AgentReasoningEffort(rawValue: "ultra-high"))
+    effortDefaults.set(["my-reasoner": ["ultra-high", "low"]], forKey: "modelReasoningEfforts.\(AgentProvider.openAICompatible.rawValue)")
+    check(ComposerModelSelection.selection(of: "my-reasoner", in: compatAccount, in: effortDefaults).supportedEfforts == [AgentReasoningEffort(rawValue: "ultra-high"), .low])
+    check(CustomReasoningEfforts.remove(AgentReasoningEffort(rawValue: "ultra-high"), in: effortDefaults))
+    check(CustomReasoningEfforts.all(in: effortDefaults).isEmpty)
+    print("ok: completed builds, star prompt, sign-in elsewhere, web address, linked package, custom reasoning efforts and retired-provider cleanup")
 }
