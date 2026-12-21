@@ -72,18 +72,6 @@ enum EnabledModels {
         }
     }
 
-    static func reasoningEfforts(
-        for model: String,
-        in account: AgentAccount,
-        limits: AgentModelLimits? = nil,
-        in defaults: UserDefaults = .standard,
-    ) -> [AgentReasoningEffort] {
-        if account.isAPIKeyAccount, let override = reasoningEffortOverrides(for: account.provider, in: defaults)[model] {
-            return override
-        }
-        return ComposerModelSelection.supportedEfforts(for: model, in: account, limits: limits)
-    }
-
     static func forgetRetiredProviders(in defaults: UserDefaults = .standard) {
         for name in Set(AgentProvider.retired.map(\.name)) {
             forget(name, in: defaults)
@@ -139,12 +127,6 @@ enum EnabledModels {
         accounts.compactMap { account in
             guard account.signedIn else { return nil }
             var enabled = account
-            if account.isAPIKeyAccount {
-                enabled.reasoningEfforts = (account.reasoningEfforts ?? [:]).merging(
-                    reasoningEffortOverrides(for: account.provider),
-                    uniquingKeysWith: { _, override in override },
-                )
-            }
             let ids = ids(for: account.provider).subtracting(hiddenIDs(for: account.provider))
             enabled.models = account.isAPIKeyAccount ? ids.sorted() : (account.models ?? []).filter { ids.contains($0) }
             return enabled.models?.isEmpty == false ? enabled : nil
