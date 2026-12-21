@@ -175,6 +175,7 @@ final class ChatRuntime {
                 policySyncDirty = false
                 let mode = AgentPermissions.mode
                 let asksBeforeScreen = AgentPermissions.asksBeforeScreen
+                let codexOverlayEnabled = AgentPermissions.codexOverlayEnabled
                 let activeSessions: [String] = records.values.compactMap { record in
                     guard let sessionID = record.sessionID, self.readers[record.summary.id] != nil else { return nil }
                     return sessionID
@@ -187,6 +188,7 @@ final class ChatRuntime {
                                 sessionID: sessionID,
                                 approvalMode: mode,
                                 asksBeforeScreen: asksBeforeScreen,
+                                codexOverlayEnabled: codexOverlayEnabled,
                             )
                         }
                     }
@@ -485,6 +487,7 @@ final class ChatRuntime {
             sessionID: opened.sessionID, text: draft.text, messageID: draft.id, attachments: inputs,
             provider: s?.provider, model: s?.model, reasoningEffort: s?.effort, serviceTier: s?.tier,
             modelLimits: s?.limits, approvalMode: AgentPermissions.mode, asksBeforeScreen: AgentPermissions.asksBeforeScreen,
+            codexOverlayEnabled: AgentPermissions.codexOverlayEnabled,
         ), descriptors: descriptors)
         guard !pending.isWithdrawn else {
             try? await ApelinService.app.agentAbort(sessionID: opened.sessionID)
@@ -517,6 +520,34 @@ final class ChatRuntime {
             records[id]?.summary.isWorking = stillWorks
             changed(id)
         }
+    }
+
+    /// 丢掉上一条回答，用当前 composer 显示的模型重新问一遍。
+    func regenerate(_ id: UUID) async throws {
+        let opened = try await open(id)
+        let s = ComposerModelSelection.current
+        try await ApelinService.app.agentRegenerate(
+            sessionID: opened.sessionID,
+            provider: s?.provider,
+            model: s?.model,
+            reasoningEffort: s?.effort,
+            serviceTier: s?.tier,
+            modelLimits: s?.limits,
+            codexOverlayEnabled: AgentPermissions.codexOverlayEnabled,
+        )
+    }
+
+    /// 回答流式输出时切换模型：飞行中的请求不动，下一笔模型请求生效。
+    func switchModel(_ id: UUID, _ selection: ComposerModelSelection) async throws {
+        guard let sessionID = records[id]?.sessionID, readers[id] != nil else { return }
+        try await ApelinService.app.agentModelSwitch(
+            sessionID: sessionID,
+            provider: selection.provider,
+            model: selection.model,
+            reasoningEffort: selection.effort,
+            serviceTier: selection.tier,
+            modelLimits: selection.limits,
+        )
     }
 
     @objc dynamic func canCompact(_ id: UUID) -> Bool {
@@ -565,6 +596,7 @@ final class ChatRuntime {
             projectName: record.summary.projectName, temporaryID: record.summary.projectName == nil ? id.uuidString : nil,
             sessionID: record.sessionID, provider: s?.provider, model: s?.model, approvalMode: AgentPermissions.mode,
             asksBeforeScreen: AgentPermissions.asksBeforeScreen, reasoningEffort: s?.effort, serviceTier: s?.tier, modelLimits: s?.limits,
+            codexOverlayEnabled: AgentPermissions.codexOverlayEnabled,
         )
         if request.temporaryID != nil {
             try DataFolder.app.makeLevels(to: DataFolder.app.temporaryFolder(of: id))

@@ -65,6 +65,7 @@ extension AgentSignInField {
         case .defaultModel: String(localized: "Model")
         case .callbackURL: String(localized: "Redirect Address")
         case .apiFormat: String(localized: "API Format")
+        case .responsesTransport: String(localized: "Responses Transport")
         }
     }
 }
@@ -74,6 +75,16 @@ extension AgentOpenAICompatibleAPI {
         switch self {
         case .chatCompletions: String(localized: "Chat Completions")
         case .responses: String(localized: "Responses")
+        }
+    }
+}
+
+extension AgentResponsesTransport {
+    var title: String {
+        switch self {
+        case .auto: String(localized: "Automatic")
+        case .sse: String(localized: "HTTP (SSE)")
+        case .websocket: String(localized: "WebSocket")
         }
     }
 }

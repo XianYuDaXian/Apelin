@@ -25,6 +25,14 @@ final class PermissionModeController: FormTableController {
                     self?.updateRows()
                 }],
             ),
+            FormSection(
+                "prompt",
+                footer: String(localized: "The Codex delivery overlay only shapes reply format and placeholder rules; turning it off restores Apelin’s default prompt. Applies on the next message."),
+                rows: [.toggle("codexOverlay", title: String(localized: "Codex Delivery Overlay"), isOn: AgentPermissions.codexOverlayEnabled) { [weak self] on in
+                    AgentPermissions.codexOverlayEnabled = on
+                    self?.updateRows()
+                }],
+            ),
         ])
     }
 

@@ -1,4 +1,3 @@
-import AlertController
 import ApelinProtocol
 import Then
 import UIKit
@@ -7,6 +6,8 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
     private let account: AgentAccount
     @objc private dynamic var selected, custom, hidden: Set<String>
     @objc private dynamic var models: [String]
+    // 每个模型被允许使用的思考强度，包含用户新增的原始值。
+    private var reasoningEfforts: [String: [AgentReasoningEffort]]
     @objc private dynamic var query = ""
     private var automaticLimits: [String: AgentModelLimits] = [:]
     private var loader: Task<Void, Never>?
@@ -22,6 +23,7 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
         let enabled = EnabledModels.ids(for: account.provider)
         custom = Set(EnabledModels.customIDs(for: account.provider))
         hidden = account.isAPIKeyAccount ? EnabledModels.hiddenIDs(for: account.provider) : []
+        reasoningEfforts = EnabledModels.reasoningEffortOverrides(for: account.provider)
         selected = account.isAPIKeyAccount ? enabled.subtracting(hidden) : enabled.intersection(available)
         models = account.isAPIKeyAccount ? Array(Set(available).union(custom).union(selected).subtracting(hidden)).sorted() : available
         super.init()
@@ -31,8 +33,7 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
         super.viewDidLoad()
         title = String(localized: "Enable Models")
         navigationItem.largeTitleDisplayMode = .never
-        let saveMenu = usesAPIKey ? UIMenu(children: [UIAction(title: String(localized: "Save Without Verification")) { [weak self] _ in self?.save(verify: false) }]) : nil
-        let saveItem = UIBarButtonItem(title: String(localized: "Save"), primaryAction: UIAction { [weak self] _ in self?.save() }, menu: saveMenu)
+        let saveItem = UIBarButtonItem(title: String(localized: "Save"), primaryAction: UIAction { [weak self] _ in self?.save() })
         navigationItem.rightBarButtonItems = usesAPIKey
             ? [saveItem, .icon(systemName: "plus", label: String(localized: "Add Custom Model")) { [weak self] in self?.addCustomModel() }]
             : [saveItem]
@@ -75,18 +76,31 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
             }
             guard usesAPIKey else { return .checkmark(model, title: model, selected: isSelected, onSelect: onSelect) }
             let limits = ModelLimitsStore.limits(for: account.provider, model: model)
-            // Leading checkmark keeps names aligned; trailing button opens model settings (#68, #91).
+            let modelEfforts = efforts(for: model)
+            let detail = Self.summary(efforts: modelEfforts, limits: limits)
+            // Leading checkmark keeps names aligned; trailing menu opens reasoning effort and token limits settings.
             return .value(
-                model, title: model, detail: Self.detail(for: limits), style: .plain,
+                model, title: model, detail: detail, style: .plain,
                 image: .symbol(systemName: "checkmark", .semibold), tint: isSelected ? .tintColor : .clear, detailColor: .secondaryLabel, textLines: 0,
                 accessoryView: { [weak self] in
-                    UIButton(type: .detailDisclosure, primaryAction: UIAction { [weak self] _ in self?.showLimits(of: model) }).then {
+                    UIButton(type: .system).then {
+                        $0.setImage(UIImage(systemName: "slider.horizontal.3"), for: .normal)
+                        $0.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
                         $0.accessibilityLabel = String(localized: "Model Settings")
+                        $0.accessibilityValue = detail
+                        $0.showsMenuAsPrimaryAction = true
+                        $0.menu = UIMenu(title: String(localized: "Model Settings"), children: [
+                            UIAction(title: String(localized: "Reasoning Effort")) { [weak self] _ in self?.showEfforts(of: model) },
+                            UIAction(title: String(localized: "Token Limits")) { [weak self] _ in self?.showLimits(of: model) },
+                        ])
                     }
                 },
                 a11y: FormAccessibility(
                     traits: isSelected ? [.button, .selected] : [.button],
-                    customActions: [FormA11yAction(name: String(localized: "Model Settings")) { [weak self] in self?.showLimits(of: model); return true }],
+                    customActions: [
+                        FormA11yAction(name: String(localized: "Reasoning Effort")) { [weak self] in self?.showEfforts(of: model); return true },
+                        FormA11yAction(name: String(localized: "Token Limits")) { [weak self] in self?.showLimits(of: model); return true },
+                    ],
                 ),
                 swipe: { [weak self] in
                     guard let self, usesAPIKey, !saving else { return nil }
@@ -110,6 +124,21 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
         )])
     }
 
+    private func efforts(for model: String) -> [AgentReasoningEffort] {
+        reasoningEfforts[model] ?? account.reasoningEfforts?[model] ?? []
+    }
+
+    private static func summary(efforts: [AgentReasoningEffort], limits: AgentModelLimits?) -> String? {
+        var pieces: [String] = []
+        if !efforts.isEmpty {
+            pieces.append(efforts.map(\.localizedTitle).joined(separator: ", "))
+        }
+        if let limitDetail = detail(for: limits) {
+            pieces.append(limitDetail)
+        }
+        return pieces.isEmpty ? nil : pieces.joined(separator: ", ")
+    }
+
     private static func detail(for limits: AgentModelLimits?) -> String? {
         guard let limits else { return nil }
         let hasTokenLimits = limits.contextWindow != nil || limits.maxOutputTokens != nil
@@ -120,6 +149,16 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
         case (true, _): return String(localized: "Custom model settings")
         case (false, nil): return nil
         }
+    }
+
+    @objc private dynamic func showEfforts(of model: String) {
+        guard !saving else { return }
+        let page = ReasoningEffortPickerController(selected: efforts(for: model))
+        page.onChange = { [weak self] efforts in
+            self?.reasoningEfforts[model] = efforts
+            self?.updateRows()
+        }
+        navigationController?.pushViewController(page, animated: true)
     }
 
     @objc private dynamic func showLimits(of model: String) {
@@ -136,24 +175,28 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
     }
 
     @objc private dynamic func addCustomModel() {
-        presentTextInput(title: "Add Custom Model", message: "Enter the model ID accepted by this provider.", placeholder: "Model ID", doneTitle: "Add") { [weak self] value in
+        let page = CustomModelFormController()
+        page.onAdd = { [weak self] id, limits, efforts in
             guard let self else { return }
-            let id = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !id.isEmpty, id.count <= 256, !id.contains(where: \.isWhitespace) else {
-                presentNotice(title: "Invalid Model ID", message: String(localized: "Enter a model ID without spaces or line breaks."))
-                return
-            }
             custom.insert(id)
             hidden.remove(id)
             models = Array(Set(models + [id])).sorted()
             selected.insert(id)
+            if let limits {
+                ModelLimitsStore.save(limits, for: account.provider, model: id)
+            }
+            if !efforts.isEmpty {
+                reasoningEfforts[id] = efforts
+            }
             updateRows()
         }
+        navigationController?.pushViewController(page, animated: true)
     }
 
-    @objc private dynamic func save(verify: Bool = true) {
+    @objc private dynamic func save() {
         guard !saving else { return }
-        guard usesAPIKey && verify || account.provider == .githubCopilot, !selected.isEmpty else { finishSaving(); return }
+        // API-key accounts save locally without probing; Copilot still applies policy opt-ins.
+        guard account.provider == .githubCopilot, !selected.isEmpty else { finishSaving(); return }
         saving = true
         setNavigationEnabled(false)
         Task { [weak self] in
@@ -161,7 +204,7 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
             defer { saving = false; verification = nil; setNavigationEnabled(true) }
             do {
                 try await TaskRunner.runProviderProgress(
-                    title: usesAPIKey ? "Verifying Models" : "Enabling Models",
+                    title: "Enabling Models",
                     message: "Waiting for a response from each selected model…", from: self,
                     cancel: {
                         [weak self] in if let handle = self?.verification {
@@ -205,7 +248,13 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
     }
 
     @objc private dynamic func finishSaving() {
-        EnabledModels.save(selected, custom: custom, hidden: hidden, for: account.provider)
+        EnabledModels.save(
+            selected,
+            custom: custom,
+            hidden: hidden,
+            reasoningEfforts: reasoningEfforts,
+            for: account.provider,
+        )
         dismiss(animated: true)
     }
 }
