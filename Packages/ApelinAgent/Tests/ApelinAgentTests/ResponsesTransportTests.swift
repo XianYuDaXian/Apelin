@@ -128,7 +128,8 @@ struct ResponsesTransportTests {
         }
         let efforts = server.requests.map { ($0["reasoning"] as? [String: Any])?["effort"] as? String }
         #expect(efforts == ["minimal", "low", "medium", "high", "xhigh", "max", "none"])
-        let catalogID = ProviderConfiguration.stored(storeID: "openai-api-key", model: "gpt-5")
+        // A catalog model with an explicit null off mapping omits reasoning by default.
+        let catalogID = ProviderConfiguration.stored(storeID: "openai-api-key", model: "gpt-5.2-pro")
         try await session.configure(provider: catalogID, thinking: .off, explicitReasoningOff: true, credentials: credentials)
         try await session.prompt("Explicitly disable reasoning", messageID: UUID())
         await session.waitForIdle()
