@@ -14,6 +14,9 @@ final class ModelProvidersController: FormTableController, UISearchResultsUpdati
         super.viewDidLoad()
         title = String(localized: "Model Providers")
         navigationItem.backButtonDisplayMode = .minimal
+        navigationItem.rightBarButtonItem = .text(String(localized: "Reasoning Effort")) { [weak self] in
+            self?.manageReasoningEfforts()
+        }
         installSearch(placeholder: String(localized: "Search"), updater: self).searchBar.autocapitalizationType = .none
         if let cached = AccountCatalogCache.shared.cachedAccounts {
             accounts = cached
@@ -51,6 +54,59 @@ final class ModelProvidersController: FormTableController, UISearchResultsUpdati
         guard text != query else { return }
         query = text
         regroup()
+    }
+
+    @objc private dynamic func manageReasoningEfforts() {
+        let values = CustomReasoningEfforts.all
+        let position = CustomReasoningEfforts.position == CustomReasoningEfforts.positionFirst
+            ? String(localized: "First")
+            : String(localized: "Last")
+        let message = values.isEmpty
+            ? String(localized: "No custom reasoning efforts yet. Current position: \(position)")
+            : values.map(\.rawValue).joined(separator: ", ")
+        let sheet = UIAlertController(
+            title: String(localized: "Custom Reasoning Efforts"),
+            message: message,
+            preferredStyle: .alert,
+        )
+        for effort in values {
+            sheet.addAction(UIAlertAction(title: String(localized: "Remove \(effort.rawValue)"), style: .destructive) { [weak self] _ in
+                CustomReasoningEfforts.remove(effort)
+                self?.manageReasoningEfforts()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: String(localized: "Add"), style: .default) { [weak self] _ in
+            self?.addCustomReasoningEffort()
+        })
+        sheet.addAction(UIAlertAction(title: String(localized: "Position: \(position)"), style: .default) { [weak self] _ in
+            CustomReasoningEfforts.setPosition(
+                CustomReasoningEfforts.position == CustomReasoningEfforts.positionFirst
+                    ? CustomReasoningEfforts.positionLast
+                    : CustomReasoningEfforts.positionFirst,
+            )
+            self?.manageReasoningEfforts()
+        })
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        present(sheet, animated: true)
+    }
+
+    @objc private dynamic func addCustomReasoningEffort() {
+        presentASCIIInput(
+            title: String(localized: "Add Reasoning Effort"),
+            message: String(localized: "Enter the raw value accepted by your provider, such as ultra-high."),
+            placeholder: String(localized: "Reasoning Effort"),
+            accessibilityLabel: String(localized: "Reasoning Effort"),
+            confirmTitle: String(localized: "Add"),
+        ) { [weak self] value in
+            guard CustomReasoningEfforts.add(value) else {
+                self?.presentNotice(
+                    title: "Invalid Model ID",
+                    message: "Enter a model ID without spaces or line breaks.",
+                )
+                return
+            }
+            self?.manageReasoningEfforts()
+        }
     }
 
     @objc private dynamic func regroup() {

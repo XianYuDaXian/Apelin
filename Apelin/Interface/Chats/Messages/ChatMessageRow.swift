@@ -26,6 +26,7 @@ final class ChatMessageRow: ListRowView {
     private let attachmentsView = MessageAttachmentsView()
     private let copyButton = ActionButton(frame: .zero)
     private let editButton = ActionButton(frame: .zero)
+    private let retryButton = ActionButton(frame: .zero)
 
     @objc private dynamic var shownID: UUID?
     @objc private dynamic var markdownText: String?
@@ -34,6 +35,7 @@ final class ChatMessageRow: ListRowView {
     @objc private dynamic var isUser = false
     @objc private dynamic var showsActions = false
     @objc private dynamic var showsEditAction = false
+    @objc private dynamic var showsRetryAction = false
     private var attachments: [ComposerAttachment] = []
 
     @objc dynamic var attachmentHeightLimit: CGFloat = 0 {
@@ -49,6 +51,7 @@ final class ChatMessageRow: ListRowView {
     var onPreviewImages: (([ComposerAttachment], UUID) -> Void)?
     @objc dynamic var onCopy: (() -> Void)?
     @objc dynamic var onEditAndResend: (() -> Void)?
+    @objc dynamic var onRetry: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -71,7 +74,10 @@ final class ChatMessageRow: ListRowView {
         Self.configureActionButton(editButton, symbol: "pencil", label: String(localized: "Edit and Resend")) { [weak self] in
             self?.onEditAndResend?()
         }
-        [bubble, senderLabel, label, markdownView, attachmentsView, copyButton, editButton].forEach(addSubview)
+        Self.configureActionButton(retryButton, symbol: "arrow.clockwise", label: String(localized: "Retry")) { [weak self] in
+            self?.onRetry?()
+        }
+        [bubble, senderLabel, label, markdownView, attachmentsView, copyButton, editButton, retryButton].forEach(addSubview)
         markdownView.linkHandler = { [weak self] link, _, _ in
             let url: URL? = switch link {
             case let .url(value): value
@@ -128,15 +134,19 @@ final class ChatMessageRow: ListRowView {
         attachmentsView.show([], trailing: false, animated: false)
         showsActions = false
         showsEditAction = false
+        showsRetryAction = false
         copyButton.isHidden = true
         editButton.isHidden = true
+        retryButton.isHidden = true
         copyButton.alpha = 1
         editButton.alpha = 1
+        retryButton.alpha = 1
         onAttachmentLayoutChanged = nil
         onPreview = nil
         onPreviewImages = nil
         onCopy = nil
         onEditAndResend = nil
+        onRetry = nil
     }
 
     func show(_ message: ChatMessage, isStreaming: Bool = false) {
@@ -184,16 +194,20 @@ final class ChatMessageRow: ListRowView {
         attachmentsView.show(attachments, trailing: isUser, animated: isSameMessage)
         showsActions = Self.showsActionBar(for: message)
         showsEditAction = isUser && showsActions
+        showsRetryAction = !isUser && showsActions && message.canRetry
         let hideDuringStream = !isUser && isStreaming
         let canCopy = !message.text.isEmpty
         copyButton.isHidden = !showsActions || !canCopy
         editButton.isHidden = !showsEditAction
+        retryButton.isHidden = !showsRetryAction
         let targetActionAlpha: CGFloat = (hideDuringStream || waiting) ? 0 : 1
         let applyActionAlpha = { [self] in
             copyButton.alpha = targetActionAlpha
             editButton.alpha = targetActionAlpha
+            retryButton.alpha = targetActionAlpha
             copyButton.isUserInteractionEnabled = targetActionAlpha > 0
             editButton.isUserInteractionEnabled = targetActionAlpha > 0
+            retryButton.isUserInteractionEnabled = targetActionAlpha > 0
         }
         if isSameMessage, copyButton.alpha != targetActionAlpha, window != nil, !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.2, animations: applyActionAlpha)
@@ -246,9 +260,16 @@ final class ChatMessageRow: ListRowView {
             markdownView.frame = CGRect(x: content.minX, y: content.minY, width: content.width, height: textHeight)
             markdownView.trackedScrollView = superview as? UIScrollView
             attachmentsView.frame = CGRect(x: content.minX, y: content.minY + textHeight + gap, width: content.width, height: attachmentHeight)
-            if showsActions, !copyButton.isHidden {
+            if showsActions {
                 let actionY = content.minY + textHeight + gap + attachmentHeight + Self.actionBarTopSpacing
-                copyButton.frame = directionalFrame(CGRect(x: content.minX - 6, y: actionY, width: buttonWidth, height: Self.actionBarHeight))
+                var leftEdge = content.minX - 6
+                if !copyButton.isHidden {
+                    copyButton.frame = directionalFrame(CGRect(x: leftEdge, y: actionY, width: buttonWidth, height: Self.actionBarHeight))
+                    leftEdge += buttonWidth + buttonSpacing
+                }
+                if !retryButton.isHidden {
+                    retryButton.frame = directionalFrame(CGRect(x: leftEdge, y: actionY, width: buttonWidth, height: Self.actionBarHeight))
+                }
             }
         }
     }

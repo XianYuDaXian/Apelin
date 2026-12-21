@@ -45,6 +45,7 @@ struct ChatMessage: Identifiable, Hashable {
     var trace: [ChatMessage] = []
     var attachments: [ComposerAttachment]
     var isQueued = false
+    var canRetry = false
     var sender: String?
     var banner: ToolCallBanner?
     var awaitsResult = false

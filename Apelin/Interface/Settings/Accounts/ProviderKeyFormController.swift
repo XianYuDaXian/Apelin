@@ -18,11 +18,13 @@ final class ProviderKeyFormController: FormTableController {
 
     private let keys: [SignInProgress.KeyField]
     private let apiFormatField: SignInProgress.KeyField?
+    private let responsesTransportField: SignInProgress.KeyField?
     private let alternatives: [AgentSignInMethod]
     private let initialValues: [String: String]
     private var fields: [AgentSignInField: UITextField] = [:]
     private var fieldCells: [AgentSignInField: UITableViewCell] = [:]
     private var selectedAPIFormat: AgentOpenAICompatibleAPI
+    private var selectedResponsesTransport: AgentResponsesTransport
 
     @objc dynamic lazy var submitItem = UIBarButtonItem.text(String(localized: "Fetch Models")) { [weak self] in self?.submit() }.then {
         $0.tintColor = .tintColor
@@ -30,12 +32,15 @@ final class ProviderKeyFormController: FormTableController {
     }
 
     init(keys: [SignInProgress.KeyField], alternatives: [AgentSignInMethod], initialValues: [String: String] = [:]) {
-        self.keys = keys.filter { $0.field != .defaultModel && $0.field != .apiFormat }
+        self.keys = keys.filter { $0.field != .defaultModel && $0.field != .apiFormat && $0.field != .responsesTransport }
         apiFormatField = keys.first { $0.field == .apiFormat }
+        responsesTransportField = keys.first { $0.field == .responsesTransport }
         self.alternatives = alternatives
         self.initialValues = initialValues
         let rawFormat = initialValues[AgentSignInField.apiFormat.rawValue] ?? apiFormatField?.defaultValue
         selectedAPIFormat = rawFormat.flatMap(AgentOpenAICompatibleAPI.init(rawValue:)) ?? .chatCompletions
+        let rawTransport = initialValues[AgentSignInField.responsesTransport.rawValue] ?? responsesTransportField?.defaultValue
+        selectedResponsesTransport = rawTransport.flatMap(AgentResponsesTransport.init(rawValue:)) ?? .auto
         super.init()
     }
 
@@ -89,6 +94,22 @@ final class ProviderKeyFormController: FormTableController {
                 return row
             }))
         }
+        if let responsesTransportField {
+            sections.append(FormSection("field.\(responsesTransportField.field.rawValue)", header: responsesTransportField.field.title, rows: AgentResponsesTransport.allCases.map { transport in
+                let isSelected = transport == selectedResponsesTransport
+                var row = FormRow.checkmark("responsesTransport.\(transport.rawValue)", title: transport.title, selected: isSelected) { [weak self] in
+                    guard let self, !isSubmitting, selectedResponsesTransport != transport else { return }
+                    selectedResponsesTransport = transport
+                    updateRows()
+                }
+                if isSubmitting {
+                    row.isEnabled = false
+                    row.isSelectable = false
+                    row.a11y = FormAccessibility(traits: isSelected ? [.button, .selected, .notEnabled] : [.button, .notEnabled])
+                }
+                return row
+            }))
+        }
         if !alternatives.isEmpty {
             sections.append(FormSection("methods", rows: alternatives.map { method in
                 .action("method.\(method.rawValue)", title: method.switchTitle, enabled: !isSubmitting) { [weak self] in
@@ -109,6 +130,9 @@ final class ProviderKeyFormController: FormTableController {
         }
         if apiFormatField != nil {
             result[.apiFormat] = selectedAPIFormat.rawValue
+        }
+        if responsesTransportField != nil {
+            result[.responsesTransport] = selectedResponsesTransport.rawValue
         }
         return result.merging(fields.mapValues { $0.text ?? "" }) { _, edited in edited }
     }
