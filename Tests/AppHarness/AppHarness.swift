@@ -17,6 +17,7 @@ enum AppHarness {
         try runApelinLinkTests()
         try await runGitHubDeviceFlowTests()
         try await runGitHubSkillsTests()
-        print("ok: AppHarness (13 suites)")
+        try runSampleInboxTests()
+        print("ok: AppHarness (14 suites)")
     }
 }
