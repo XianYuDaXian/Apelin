@@ -10,6 +10,22 @@ import Testing
 @Suite("Conversation and environment tools")
 struct ConversationAndEnvironmentToolsTests {
     @Test
+    func `child conversations honor explicit levels while rejecting unlisted custom values`() throws {
+        let custom = AgentReasoningEffort(rawValue: "ultra-high")
+        let account = AgentAccount(provider: .openAI, method: .apiKey, signedIn: true, reasoningEfforts: ["demo": [.high]])
+        let state = ModelCatalogPreferences.ProviderState(enabledModels: ["demo"], effortOverrides: ["demo": [.minimal, custom]])
+        let preferences = ModelCatalogPreferences.State(providers: [account.provider.rawValue: state])
+        let request = ModelSelectionRequest(model: "demo", reasoningEffort: custom.rawValue)
+        let choice = try ModelCatalog.resolveForSend(request, accounts: [account], preferences: preferences)
+        #expect(choice?.reasoningEffort == custom)
+        #expect(ModelCatalog.available(accounts: [account], preferences: preferences).first?.supportedEfforts == [.minimal, custom])
+        #expect(ModelCatalog.supportedEfforts(for: "demo", in: account, providerState: state, limits: AgentModelLimits(reasoning: false)).isEmpty)
+        #expect(throws: ToolArgumentError.self) {
+            _ = try ModelCatalog.resolveForSend(ModelSelectionRequest(model: "demo", reasoningEffort: "unknown"), accounts: [account], preferences: preferences)
+        }
+    }
+
+    @Test
     func `same-project conversations run free in Confirm; cross-project asks and refuses self-send`() async throws {
         let h = try ToolHarness(mode: .confirm, decision: .approve(.once))
         defer { h.remove() }

@@ -554,7 +554,7 @@ final class ChatRuntime {
     /// 丢掉上一条回答，用当前 composer 显示的模型重新问一遍。
     func regenerate(_ id: UUID) async throws {
         let opened = try await open(id)
-        let s = ComposerModelSelection.current
+        let s = modelSelection(for: id)
         try await ApelinService.app.agentRegenerate(
             sessionID: opened.sessionID,
             provider: s?.provider,

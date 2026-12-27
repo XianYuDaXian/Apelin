@@ -68,6 +68,7 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
             automaticLimits = fetched.limits ?? [:]
             if let efforts = fetched.reasoningEfforts {
                 LiveModelLevels.save(efforts, for: provider)
+                updateRows()
             }
         }
     }
@@ -88,6 +89,22 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
                 updateRows()
             }
             let limits = ModelLimitsStore.limits(for: account.provider, model: model)
+            if !usesAPIKey {
+                return .value(
+                    model, title: model, detail: Self.detail(for: limits), style: .plain,
+                    image: .symbol(systemName: "checkmark", .semibold), tint: isSelected ? .tintColor : .clear, detailColor: .secondaryLabel, textLines: 0,
+                    accessoryView: { [weak self] in
+                        UIButton(type: .detailDisclosure, primaryAction: UIAction { [weak self] _ in self?.showLimits(of: model) }).then {
+                            $0.accessibilityLabel = String(localized: "Model Settings")
+                        }
+                    },
+                    a11y: FormAccessibility(
+                        traits: isSelected ? [.button, .selected] : [.button],
+                        customActions: [FormA11yAction(name: String(localized: "Model Settings")) { [weak self] in self?.showLimits(of: model); return true }],
+                    ),
+                    onSelect: onSelect,
+                )
+            }
             let modelEfforts = limits?.reasoning == false ? [] : efforts(for: model)
             let detail = Self.summary(efforts: modelEfforts, limits: limits)
             // Leading checkmark keeps names aligned; trailing menu opens reasoning effort and token limits settings.
@@ -137,7 +154,7 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
     }
 
     private func efforts(for model: String) -> [AgentReasoningEffort] {
-        reasoningEfforts[model] ?? account.reasoningEfforts?[model] ?? []
+        reasoningEfforts[model] ?? ComposerModelSelection.catalogEfforts(for: model, in: account)
     }
 
     private static func summary(efforts: [AgentReasoningEffort], limits: AgentModelLimits?) -> String? {
@@ -177,8 +194,7 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
 
     @objc private dynamic func showLimits(of model: String) {
         guard !saving else { return }
-        let catalogSupportsReasoning = reasoningEfforts[model].map { !$0.isEmpty }
-            ?? !ComposerModelSelection.catalogEfforts(for: model, in: account).isEmpty
+        let catalogSupportsReasoning = usesAPIKey ? !efforts(for: model).isEmpty : !ComposerModelSelection.catalogEfforts(for: model, in: account).isEmpty
         let page = ModelLimitsController(
             provider: account.provider,
             model: model,
@@ -267,7 +283,7 @@ final class ModelActivationController: FormTableController, UISearchResultsUpdat
             selected,
             custom: custom,
             hidden: hidden,
-            reasoningEfforts: reasoningEfforts,
+            reasoningEfforts: usesAPIKey ? reasoningEfforts : nil,
             for: account.provider,
         )
         dismiss(animated: true)

@@ -44,9 +44,6 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
     }
     /// A retry is on its way to the session; another tap waits for it.
     @objc private dynamic var isRetrying = false
-    /// The model switch already sent to the running turn, so a selection
-    /// notification does not send it twice.
-    private var appliedSwitch: (provider: AgentProvider, model: String, effort: AgentReasoningEffort?, tier: AgentServiceTier?, limits: AgentModelLimits?)?
 
     @objc private dynamic var distanceFromLatestMessage: CGFloat {
         max(0, messageList.maximumContentOffset.y - messageList.contentOffset.y)
@@ -100,8 +97,14 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
             guard let self, let chat else { return }
             Task { await self.decide(request, decision, in: chat.id, alwaysAllowScreen: alwaysAllowScreen) }
         }
-        composer.modelBar.onEffortChanged = { ComposerModelPreferences.effort = $0 }
-        composer.modelBar.onTierChanged = { ComposerModelPreferences.tier = $0 }
+        composer.modelBar.onEffortChanged = { [weak self] effort in
+            ComposerModelPreferences.effort = effort
+            self?.applyModelWhileWorking()
+        }
+        composer.modelBar.onTierChanged = { [weak self] tier in
+            ComposerModelPreferences.tier = tier
+            self?.applyModelWhileWorking()
+        }
         composer.modelBar.button.showsMenuAsPrimaryAction = true
         composer.modelBar.button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
             guard let self else { completion([]); return }
@@ -313,6 +316,7 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
         loadViewIfNeeded()
         let previous = self.chat
         self.chat = chat
+        if previous?.id != chat.id { isRetrying = false }
         ConversationNotices.shared.withdraw(session: runtime.records[chat.id]?.sessionID)
         updateModelSelection()
         ensureModelSelection()
@@ -468,9 +472,6 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
     }
 
     private func showTranscript(_ items: [ChatMessage]) {
-        if chat?.isWorking != true {
-            appliedSwitch = nil
-        }
         if isRetrying, chat?.isWorking == true || !items.contains(where: \.canRetry) {
             isRetrying = false
         }
@@ -486,22 +487,17 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
         composer.modelBar.setModelName(selection?.model)
         composer.modelBar.setEfforts(selection?.supportedEfforts ?? [], selected: selection?.effort)
         composer.modelBar.setTiers(selection?.supportedTiers ?? [], selected: selection?.tier)
-        applyModelWhileWorking(selection)
     }
 
     /// A switch during a run lands at the next request of that run; the
     /// answer in flight is not interrupted. Idle, the next prompt carries it.
-    private func applyModelWhileWorking(_ selection: ComposerModelSelection?) {
-        guard let chat, chat.isWorking, let selection else { return }
-        let key = (selection.provider, selection.model, selection.effort, selection.tier, selection.limits)
-        if let appliedSwitch, appliedSwitch == key { return }
-        appliedSwitch = key
-        let id = chat.id
+    private func applyModelWhileWorking() {
+        guard let chat, chat.isWorking, let selection = runtime.modelSelection(for: chat.id) else { return }
         Task {
             do {
-                try await runtime.switchModel(id, selection)
+                try await runtime.switchModel(chat.id, selection)
             } catch {
-                appliedSwitch = nil
+                guard self.chat?.id == chat.id else { return }
                 presentNotice(title: "Models Unavailable", message: error.readableMessage)
             }
         }
@@ -698,6 +694,7 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
                     if let self, let chatID = chat?.id {
                         runtime.setModelSelection(picked, for: chatID)
                         updateModelSelection()
+                        applyModelWhileWorking()
                     }
                 }
             })
@@ -747,6 +744,7 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
     }
 
     private func applyModelSelection(from listed: [AgentAccount]) {
+        defer { updateModelSelection() }
         let accounts = EnabledModels.accounts(from: listed)
         if let current = ComposerModelSelection.current {
             if let account = accounts.first(where: { $0.provider == current.provider && ($0.models ?? []).contains(current.model) }) {
@@ -817,6 +815,7 @@ final class ChatController: UIViewController, ComposerView.Delegate, UIScrollVie
             do {
                 try await runtime.regenerate(id)
             } catch {
+                guard self.chat?.id == id else { return }
                 isRetrying = false
                 presentNotice(title: "Unable to Try Again", message: error.readableMessage)
             }

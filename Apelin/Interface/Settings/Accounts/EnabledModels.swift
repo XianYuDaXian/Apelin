@@ -98,6 +98,7 @@ enum EnabledModels {
                     enabledModels: enabled,
                     limits: limits.isEmpty ? nil : limits,
                     reasoningEfforts: efforts.isEmpty ? nil : efforts,
+                    effortOverrides: reasoningEffortOverrides(for: provider, in: defaults),
                 )
             }
         }

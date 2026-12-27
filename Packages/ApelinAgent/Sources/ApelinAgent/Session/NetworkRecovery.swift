@@ -86,15 +86,17 @@ enum NetworkRecovery {
         static let standard = Patience()
     }
 
+    // Apply the input policy to the final model, including one selected during a running turn.
+    static let providerStream: StreamFn = { model, context, options in
+        var context = context
+        context.messages = TransformMessages.downgradeUnsupportedImages(context.messages, model: model)
+        return try await KWWKAI.stream(model: model, context: context, options: options)
+    }
+
     static func stream(
         path: NetworkPath,
         patience: Patience = .standard,
-        inner: @escaping StreamFn = { model, context, options in
-            // kwwk's Cursor wire sends images whatever the model takes, and Trae's drops them without a word (#121).
-            var context = context
-            context.messages = TransformMessages.downgradeUnsupportedImages(context.messages, model: model)
-            return try await KWWKAI.stream(model: model, context: context, options: options)
-        },
+        inner: @escaping StreamFn = NetworkRecovery.providerStream,
         onFailure: (@Sendable (AssistantMessage, Model) -> Void)? = nil,
         onWait: @escaping @Sendable (Wait) async -> Void,
     ) -> StreamFn {

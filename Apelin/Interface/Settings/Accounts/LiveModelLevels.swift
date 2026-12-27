@@ -14,7 +14,7 @@ enum LiveModelLevels {
     /// The levels last read for `model`, empty when it offers none; nil when the list was not read or lacks it.
     static func efforts(for provider: AgentProvider, model: String, in defaults: UserDefaults = .standard) -> [AgentReasoningEffort]? {
         let efforts = defaults.dictionary(forKey: key(provider.rawValue))?[effortsKey] as? [String: [String]]
-        return efforts?[model]?.compactMap(AgentReasoningEffort.init(rawValue:))
+        return efforts?[model]?.map(AgentReasoningEffort.init(rawValue:))
     }
 
     static func save(_ efforts: [String: [AgentReasoningEffort]], for provider: AgentProvider, in defaults: UserDefaults = .standard) {

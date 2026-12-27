@@ -68,6 +68,11 @@ enum ModelCatalog {
         if limits?.reasoning == false {
             return []
         }
+        if account.isAPIKeyAccount, let override = providerState?.effortOverrides?[model],
+           !override.isEmpty || limits?.reasoning != true
+        {
+            return override
+        }
         let listed = providerState?.reasoningEfforts?[model] ?? account.reasoningEfforts?[model] ?? []
         let catalog = listed.contains { $0 != .off } ? listed.filter { $0 != .minimal } : []
         if !catalog.isEmpty {
@@ -181,7 +186,8 @@ enum ModelCatalog {
     private static func resolveEffort(_ raw: String?, entry: Entry?, fallback: AgentReasoningEffort?) throws -> AgentReasoningEffort? {
         guard let raw else { return fallback }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let parsed = AgentReasoningEffort(rawValue: trimmed) else {
+        let parsed = AgentReasoningEffort(rawValue: trimmed)
+        guard !parsed.isCustom || entry?.supportedEfforts.contains(parsed) == true else {
             let valid = AgentReasoningEffort.allCases.filter { $0 != .minimal }.map(\.rawValue).joined(separator: ", ")
             throw ToolArgumentError("Unknown reasoning_effort '\(trimmed)'. Valid values: \(valid).")
         }

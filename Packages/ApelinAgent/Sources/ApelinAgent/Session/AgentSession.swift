@@ -42,11 +42,6 @@ private actor LiveModel {
         snapshot
     }
 
-    /// 用户改窗口或输出上限时，下一笔请求读的是这里，不是建会话时的模型。
-    func replaceModel(_ model: Model) {
-        snapshot.model = model
-    }
-
     func set(
         model: Model,
         authResolver: (@Sendable (Model, String?) async throws -> ResolvedProviderAuth?)?,
@@ -275,7 +270,7 @@ actor AgentSession {
             } else if conversation, !terminalToolOnly {
                 options.reasoning = Self.reasoningLevel(live.thinking)
             }
-            return try await KWWKAI.stream(model: model, context: context, options: options)
+            return try await NetworkRecovery.providerStream(model, context, options)
         }
         let liveNativeCompaction: NativeCompactionFn = { _, context, instructions, given in
             var options = given ?? StreamOptions()
@@ -389,24 +384,12 @@ actor AgentSession {
         }
         let stored = try await ProviderResolver.storedCredentials(provider, in: credentials)
         let previous = await liveModel.current()
-        let model: Model
-        let modelCredentials: OAuthCredentials?
-        if provider == resolvedFrom.provider, stored == resolvedFrom.credentials, contextWindow == resolvedContextWindow {
-            model = resolvedModel
-            modelCredentials = stored
+        let resolved: ResolvedProvider
+        let providerChanged = provider != resolvedFrom.provider
+        if !providerChanged, stored == resolvedFrom.credentials, contextWindow == resolvedContextWindow {
+            resolved = ResolvedProvider(model: resolvedModel, authResolver: previous.authResolver, credentials: stored)
         } else {
-            let resolved = try await ProviderResolver.resolve(provider, credentials: credentials, contextWindow: contextWindow, network: configuration.network)
-            if runTask != nil {
-                if rejectIfBusy {
-                    throw ApelinError(.conflict, "This conversation is currently running; wait for its turn to finish before switching its model.")
-                }
-                return
-            }
-            agent.authResolver = resolved.authResolver
-            resolvedFrom = (provider, resolved.credentials)
-            resolvedContextWindow = contextWindow
-            modelCredentials = resolved.credentials
-            model = resolved.model
+            resolved = try await ProviderResolver.resolve(provider, credentials: credentials, contextWindow: contextWindow, network: configuration.network)
         }
         if runTask != nil {
             if rejectIfBusy {
@@ -414,17 +397,21 @@ actor AgentSession {
             }
             return
         }
+        resolvedFrom = (provider, resolved.credentials)
+        resolvedContextWindow = contextWindow
+        agent.authResolver = resolved.authResolver
         agent.state.thinkingLevel = thinking
         agent.state.serviceTier = serviceTier
+        let model = resolved.model
         let limited = modelLimits?.sanitized?.applied(to: model) ?? model
         await liveModel.set(
-            model: limited, authResolver: agent.authResolver, thinking: thinking,
+            model: limited, authResolver: resolved.authResolver, thinking: thinking,
             reasoningEffortRaw: reasoningEffortRaw, explicitReasoningOff: explicitReasoningOff,
-            serviceTier: serviceTier, transport: ProviderTransport.responses(model: model, credentials: modelCredentials),
-            apiKey: agent.authResolver == nil ? modelCredentials?.access : nil,
+            serviceTier: serviceTier, transport: ProviderTransport.responses(model: model, credentials: resolved.credentials),
+            apiKey: resolved.authResolver == nil ? resolved.credentials?.access : nil,
         )
-        await useModel(model, limits: modelLimits)
-        let changed = previous.model.id != model.id || previous.thinking != thinking || previous.serviceTier != serviceTier
+        useModel(model, limited: limited, limits: modelLimits)
+        let changed = providerChanged || previous.model.id != model.id || previous.thinking != thinking || previous.serviceTier != serviceTier
             || previous.reasoningEffortRaw != reasoningEffortRaw || previous.explicitReasoningOff != explicitReasoningOff
         await recordModelChoice(
             provider: provider, agentProvider: agentProvider, modelID: model.id,
@@ -454,12 +441,9 @@ actor AgentSession {
         }
     }
 
-    /// 请求走 liveModel，不能只改 agent.state，否则窗口改了线上仍是旧值。
-    private func useModel(_ model: Model, limits: AgentModelLimits?) async {
-        let limits = limits?.sanitized
-        let limited = limits?.applied(to: model) ?? model
+    /// The live snapshot already includes the limits. Keep the original for the next reconfiguration.
+    private func useModel(_ model: Model, limited: Model, limits: AgentModelLimits?) {
         resolvedModel = model
-        await liveModel.replaceModel(limited)
         guard limited != agent.state.model else { return }
         agent.state.model = limited
         journal.modelChanged(to: limited, userLimits: limits != nil)
@@ -504,7 +488,7 @@ actor AgentSession {
             apiKey: resolved.authResolver == nil ? resolved.credentials?.access : nil,
         )
         if runTask == nil {
-            await apply(change)
+            apply(change)
         } else {
             pendingSwitch = change
         }
@@ -514,11 +498,12 @@ actor AgentSession {
         )
     }
 
-    private func apply(_ change: PendingSwitch) async {
+    private func apply(_ change: PendingSwitch) {
         agent.state.thinkingLevel = change.thinking
         agent.state.serviceTier = change.serviceTier
         agent.authResolver = change.authResolver
-        await useModel(change.model, limits: change.modelLimits)
+        let limited = change.modelLimits?.sanitized?.applied(to: change.model) ?? change.model
+        useModel(change.model, limited: limited, limits: change.modelLimits)
     }
 
     private static func reasoningLevel(_ level: ThinkingLevel) -> ReasoningLevel? {
@@ -1190,7 +1175,7 @@ actor AgentSession {
         await record(.finished(reason: reason))
         if let change = pendingSwitch {
             pendingSwitch = nil
-            await apply(change)
+            apply(change)
         }
         runTask = next.isEmpty || aborted ? nil : carryOver(next)
         runEnding = false
