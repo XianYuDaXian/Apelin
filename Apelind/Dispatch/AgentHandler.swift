@@ -14,8 +14,29 @@ enum AgentHandler {
         case .agentSteer: return await forward(request, AgentSteerRequest.self, host: host) { $0.sessionID }
         case .agentAbort: return await abort(request, host: host)
         case .agentCompact: return await forward(request, AgentCompactRequest.self, host: host) { $0.sessionID }
-        case .agentRegenerate: return await forward(request, AgentRegenerateRequest.self, host: host) { $0.sessionID }
-        case .agentModelSwitch: return await forward(request, AgentModelSwitchRequest.self, host: host) { $0.sessionID }
+        case .agentRegenerate:
+            let reply = await forward(request, AgentRegenerateRequest.self, host: host) { $0.sessionID }
+            if case .success = reply.0.result, let retry = try? request.decode(AgentRegenerateRequest.self) {
+                if let provider = retry.provider {
+                    await AgentSessionTable.shared.setModel(
+                        provider: provider, model: retry.model, reasoningEffort: retry.reasoningEffort,
+                        serviceTier: retry.serviceTier, session: retry.sessionID,
+                    )
+                }
+                if let enabled = retry.codexOverlayEnabled {
+                    await AgentSessionTable.shared.setCodexOverlay(enabled, session: retry.sessionID)
+                }
+            }
+            return reply
+        case .agentModelSwitch:
+            let reply = await forward(request, AgentModelSwitchRequest.self, host: host) { $0.sessionID }
+            if case .success = reply.0.result, let change = try? request.decode(AgentModelSwitchRequest.self) {
+                await AgentSessionTable.shared.setModel(
+                    provider: change.provider, model: change.model, reasoningEffort: change.reasoningEffort,
+                    serviceTier: change.serviceTier, session: change.sessionID,
+                )
+            }
+            return reply
         case .agentApprove: return await approve(request, host: host)
         case .agentUpdatePolicy: return await updatePolicy(request, host: host)
         case .agentAttach: return await attach(request, host: host)

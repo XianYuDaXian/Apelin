@@ -100,6 +100,15 @@ func checkChatAdoption() {
     check(synced?.entry(for: .anthropic)?.enabledModels == ["claude-opus-4-6"] && synced?.entry(for: .anthropic)?.limits?["claude-opus-4-6"] == limits && synced?.entry(for: .anthropic)?.reasoningEfforts?["claude-opus-4-6"] == [.low, .high])
     let perChat = ComposerModelSelection.selection(provider: .anthropic, model: "claude-opus-4-6", in: nil, defaults: defaults)
     check(perChat.provider == .anthropic && perChat.model == "claude-opus-4-6" && perChat.supportedEfforts == [.low, .high])
+    let custom = AgentReasoningEffort(rawValue: "ultra-high")
+    check(CustomReasoningEfforts.add(custom.rawValue, in: defaults))
+    defaults.set(["claude-opus-4-6": ["minimal", custom.rawValue]], forKey: "modelReasoningEfforts.anthropic")
+    EnabledModels.syncToDisk(in: defaults, dataRoot: syncRoot)
+    let updated = try? ModelCatalogPreferences.loadState(in: syncRoot)
+    check(updated?.entry(for: .anthropic)?.effortOverrides?["claude-opus-4-6"] == [.minimal, custom])
+    check(ComposerModelSelection.selection(provider: .anthropic, model: "claude-opus-4-6", in: nil, defaults: defaults).supportedEfforts == [.minimal, custom])
+    ModelLimitsStore.save(AgentModelLimits(reasoning: false, images: false), for: .anthropic, model: "claude-opus-4-6", in: defaults)
+    check(ComposerModelSelection.selection(provider: .anthropic, model: "claude-opus-4-6", in: nil, defaults: defaults).supportedEfforts.isEmpty)
     print("ok: agent conversation adoption")
 }
 

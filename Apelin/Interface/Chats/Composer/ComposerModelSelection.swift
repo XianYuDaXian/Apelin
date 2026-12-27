@@ -31,20 +31,24 @@ struct ComposerModelSelection: Codable, Equatable {
     /// lists it for every model whose provider says nothing of it, and many servers refuse it.
     static func catalogEfforts(for model: String, in account: AgentAccount, in defaults: UserDefaults = .standard) -> [AgentReasoningEffort] {
         let listed = LiveModelLevels.efforts(for: account.provider, model: model, in: defaults) ?? account.reasoningEfforts?[model] ?? []
-        return listed.contains { $0 != .off } ? listed.filter { $0 != .minimal } : []
+        return catalogEfforts(listed)
+    }
+
+    private static func catalogEfforts(_ listed: [AgentReasoningEffort]) -> [AgentReasoningEffort] {
+        listed.contains { $0 != .off } ? listed.filter { $0 != .minimal } : []
     }
 
     static func supportedEfforts(for model: String, in account: AgentAccount, limits: AgentModelLimits?, in defaults: UserDefaults = .standard) -> [AgentReasoningEffort] {
-        if limits?.reasoning == false {
-            return []
-        }
-        if account.isAPIKeyAccount, let override = EnabledModels.reasoningEffortOverrides(for: account.provider, in: defaults)[model] {
-            if !override.isEmpty || limits?.reasoning != true { return override }
-        }
-        let catalog = catalogEfforts(for: model, in: account, in: defaults)
-        if !catalog.isEmpty {
-            return catalog
-        }
+        let override = account.isAPIKeyAccount ? EnabledModels.reasoningEffortOverrides(for: account.provider, in: defaults)[model] : nil
+        return resolvedEfforts(limits: limits, override: override, catalog: catalogEfforts(for: model, in: account, in: defaults))
+    }
+
+    private static func resolvedEfforts(
+        limits: AgentModelLimits?, override: [AgentReasoningEffort]?, catalog: [AgentReasoningEffort],
+    ) -> [AgentReasoningEffort] {
+        if limits?.reasoning == false { return [] }
+        if let override, !override.isEmpty || limits?.reasoning != true { return override }
+        if !catalog.isEmpty { return catalog }
         return limits?.reasoning == true ? customReasoningEfforts : []
     }
 
@@ -65,15 +69,9 @@ struct ComposerModelSelection: Codable, Equatable {
         }
         let limits = ModelLimitsStore.limits(for: provider, model: model, in: defaults)
         let listed = LiveModelLevels.efforts(for: provider, model: model, in: defaults) ?? []
-        let catalog = listed.contains { $0 != .off } ? listed.filter { $0 != .minimal } : []
-        let efforts: [AgentReasoningEffort] = if limits?.reasoning == false {
-            []
-        } else if !catalog.isEmpty {
-            catalog
-        } else {
-            limits?.reasoning == true ? customReasoningEfforts : []
-        }
-        return Self(provider: provider, model: model, supportedEfforts: efforts, supportedTiers: [])
+        let override = EnabledModels.reasoningEffortOverrides(for: provider, in: defaults)[model]
+        let efforts = resolvedEfforts(limits: limits, override: override, catalog: catalogEfforts(listed))
+        return Self(provider: provider, model: model, supportedEfforts: efforts, supportedTiers: [], contextWindow: limits?.contextWindow)
     }
 
     static var current: Self? {

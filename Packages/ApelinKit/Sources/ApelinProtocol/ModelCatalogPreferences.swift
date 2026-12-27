@@ -14,17 +14,22 @@ public enum ModelCatalogPreferences {
         public var enabledModels: [String]
         public var limits: [String: AgentModelLimits]?
         public var reasoningEfforts: [String: [AgentReasoningEffort]]?
+        /// Explicit API-key choices are separate from provider levels, which can be refreshed or filtered.
+        public var effortOverrides: [String: [AgentReasoningEffort]]?
 
         public init(
             enabledModels: [String] = [],
             limits: [String: AgentModelLimits]? = nil,
             reasoningEfforts: [String: [AgentReasoningEffort]]? = nil,
+            effortOverrides: [String: [AgentReasoningEffort]]? = nil,
         ) {
             self.enabledModels = ModelCatalogPreferences.normalizedModels(enabledModels)
             let cleanedLimits = limits?.filter { !$0.key.isEmpty && !$0.value.isAutomatic }
             self.limits = cleanedLimits?.isEmpty == false ? cleanedLimits : nil
             let cleanedEfforts = reasoningEfforts?.filter { !$0.key.isEmpty }
             self.reasoningEfforts = cleanedEfforts?.isEmpty == false ? cleanedEfforts : nil
+            let overrides = effortOverrides?.filter { enabledModels.contains($0.key) }
+            self.effortOverrides = overrides?.isEmpty == false ? overrides : nil
         }
     }
 
@@ -68,7 +73,7 @@ public enum ModelCatalogPreferences {
             defer { close(directory) }
             try SafeFile.withLock(in: directory, named: lockFileName, checkMode: false, openFailureIsUnsafe: true) {
                 let normalized = State(providers: state.providers.mapValues {
-                    ProviderState(enabledModels: $0.enabledModels, limits: $0.limits, reasoningEfforts: $0.reasoningEfforts)
+                    ProviderState(enabledModels: $0.enabledModels, limits: $0.limits, reasoningEfforts: $0.reasoningEfforts, effortOverrides: $0.effortOverrides)
                 })
                 let data = try JSONCoding.encoder(pretty: true).encode(normalized)
                 guard data.count <= maximumFileBytes else { throw SafeFile.Failure.unsafe }
