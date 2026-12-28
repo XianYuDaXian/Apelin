@@ -226,6 +226,7 @@ actor AgentSession {
             let live = await liveModel.current()
             var model = live.model
             var options = given ?? StreamOptions()
+            options.transport = live.transport
             if let resolver = live.authResolver {
                 let auth = try await resolver(model, options.sessionId)
                 options.resolvedAuth = auth
@@ -244,17 +245,6 @@ actor AgentSession {
                 options.metadata = nil
             }
             let conversation = options.sessionId == sessionID
-            // kwwk b1d09796 defaults to WebSocket for responses; HTTP SSE endpoints
-            // may not listen for upgrades at all, so never attempt them implicitly.
-            if live.transport == nil, options.transport == nil {
-                options.transport = .sse
-            }
-            if let transport = live.transport {
-                options.transport = transport
-            } else if !conversation {
-                // kwwk's summary/title helpers do not carry the account's transport.
-                options.transport = .sse
-            }
             let terminalToolOnly: Bool = {
                 if case .tool? = options.toolChoice, options.parallelToolCalls == false { return true }
                 return false

@@ -43,6 +43,7 @@ let package = Package(
             dependencies: [
                 "ApelinAgentWorker",
                 .product(name: "KWWKAgent", package: "kwwk"),
+                .product(name: "KWWKAuth", package: "kwwk"),
                 .product(name: "KWWKAI", package: "kwwk"),
                 .product(name: "ApelinCore", package: "ApelinKit"),
                 .product(name: "ApelinProtocol", package: "ApelinKit"),

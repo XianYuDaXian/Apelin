@@ -2,6 +2,7 @@
 import Foundation
 import KWWKAgent
 import KWWKAI
+import KWWKAuth
 import Network
 import Testing
 
@@ -257,7 +258,19 @@ private final class ResponsesHTTPServer: @unchecked Sendable {
             #expect(header.hasPrefix("POST /v1/responses HTTP/1.1"))
             #expect(!header.lowercased().contains("upgrade: websocket"))
             #expect(header.lowercased().contains("authorization: bearer candidate-secret"))
-            let payload = (try? JSONSerialization.jsonObject(with: Data(request[separator.upperBound...]))) as? [String: Any] ?? [:]
+            // kwwk compresses large JSON requests before sending them over HTTP.
+            var json = Data(request[separator.upperBound...].prefix(length))
+            let payload: [String: Any]
+            do {
+                if header.lowercased().contains("content-encoding: gzip") {
+                    json = try Gzip.decompress(json)
+                }
+                payload = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
+            } catch {
+                Issue.record("Invalid Responses request: \(error)")
+                connection.cancel()
+                return
+            }
             let first = lock.withLock {
                 recorded.append(payload)
                 return recorded.count == 1
