@@ -8,25 +8,25 @@ Status: implemented
 
 ## Decision
 
-在 Apelin 仓库内维护本清单，作为每次并基前的第一入口。当前基线是 `v0.4.24`（`f4feaf4`），定制分支是 `integrate/upstream-0.4.24`。从 `integrate/upstream-0.4.19`（`3b6ad54`）逐一重放五个本地提交，再按本表适配。旧分支保持不动。
+在 Apelin 仓库内维护本清单，作为每次并基前的第一入口。当前基线是 `dd00d9e`（v0.4.25 后的主线），定制分支是 `integrate/upstream-0.4.25`。从 `integrate/upstream-0.4.24`（`6cdffb7`）重放六个本地提交，旧分支保持不动。主线新增 Fireworks Nexus 和 PR 检查按上游维护。
 
 并基核对命令：
 
 ```powershell
-git -C apelin-main log --oneline v0.4.24..HEAD
-git -C apelin-main diff --name-status v0.4.24..HEAD
+git -C apelin-main log --oneline dd00d9e..HEAD
+git -C apelin-main diff --name-status dd00d9e..HEAD
 ```
 
-### 定制清单（v0.4.24 并基核对结果）
+### 定制清单（v0.4.25 并基核对结果）
 
-| 功能 | 关键符号与文件 | v0.4.24 状态与保留策略 |
+| 功能 | 关键符号与文件 | v0.4.25 状态与保留策略 |
 | --- | --- | --- |
 | 跨进程 Codex 交付叠加层与开关 | `CodexOverlaySwitch.swift`、`CodexOverlay.swift`、`SystemPrompt.swift`、`AgentHandler.swift`、`AgentApprovals.swift`、`AgentConversationRules.swift`、`AgentWorker.swift`、`AgentPermissions.swift`、`PermissionModeController.swift`、`ChatRuntime.swift`；偏好键 `agent.codexOverlayEnabled`，默认开启 | **保留并接入上游 `agentUpdatePolicy`**：除 open/prompt/regenerate 透传外，切换开关时通过 `agentUpdatePolicy` 实时同步到存活会话及其子会话；文案纳入 `Localizable.xcstrings`。 |
 | 任意/自定义推理强度与每模型强度多选 | `AgentReasoningEffort`（`RawRepresentable` 结构体，`knownCases`/`ordered`）、`CustomReasoningEfforts.swift`、`ReasoningEffortPickerController.swift`、`EnabledModels.swift`、`ModelProvidersController.swift`、`ModelActivationController.swift`、`ProviderReasoning`、`AgentReasoningSelection` | **保留并与上游 #91、#121 和 #124 共存**：保留上游 `AgentModelLimits.reasoning`（on/off）开关与 `titleReasoning`；统一由上游 `supportedEfforts` 判断：关闭时隐藏档位，保留 `modelReasoningEfforts.<provider>`；开启时优先采用本地多选，未配置时沿用上游 `LiveModelLevels` 与目录。`ModelCatalogPreferences` 将显式选择与动态档位分开存储，以免子会话过滤用户指定的 minimal 或自定义值。 |
 | 一页添加自定义模型 + 保存免探测（保留 Copilot 策略） | `CustomModelFormController.swift`、`ModelActivationController.swift`、`ModelLimitsController.swift`（`TokenLimitField`/`TokenLimitFields`） | **保留**：添加自定义模型在一页完成 ID、上下文窗口、最大输出与思考强度多选（勾选不关闭）；API-key 保存直接写本地列表不探测端点，GitHub Copilot 仍执行 `agentModelActivate` 策略启用。 |
 | 上下文窗口与输出上限实际进入每次请求 | `AgentSession.swift`（`LiveModel.set`、`useModel`、`ProviderModelWindow`）、`AgentModelLimits.applied(to:)` | **保留**：确保窗口与输出上限同步写入 `liveModel`，并在 `configure`/`switchModel` 后对下一笔实际请求生效。沿用 `NetworkRecovery.providerStream`，按实际目标模型处理图片和视频帧。 |
-| 后台摘要用 `low`、原生压缩跟随会话强度 | `AgentSession.swift`（`liveStreamFn` 非会话请求固定 `.low`、`liveNativeCompaction` 读取会话当前强度并包装上游 `NativeCompactionFallback.compact` + `journal.observingCompaction`）；`CompactionAndLimitsTests.swift` | **保留**：上游仍仅对标题生成做 `titleReasoning`，未对压缩摘要流降档；原生压缩接入上游 `NativeCompactionFallback` 与 `SpentAllowance`。 |
-| 运行中切换模型 & 重试上一条回复 | `AppOperation.swift`（`agentRegenerate`/`agentModelSwitch`）、`Operations/Agent.swift`、`Dispatcher.swift`、`AgentHandler.swift`、`AgentSession.swift`、`AgentWorker.swift`、`ChatRuntime.swift`、`ChatStore.swift`、`ChatTranscript.swift`、`ChatMessage.swift`、`ChatMessageRow.swift`、`ChatController.swift` | **保留并与上游消息操作栏融合**：上游 #124 的子会话选模要求目标空闲；保留主界面手动运行内切换、保留工具结果的重试，统一更新 `modelChanged`、会话元数据和后台会话表，重试沿用该对话的模型；重试按钮合入 `ChatMessageRow` 助手操作栏（复制按钮旁）。 |
+| 后台摘要用 `low`、原生压缩跟随会话强度 | `AgentSession.swift`（`liveStreamFn` 非会话请求固定 `.low`、`liveNativeCompaction` 读取会话当前强度并包装上游 `NativeCompactionFallback.compact` + `journal.observingCompaction`）；`CompactionAndLimitsTests.swift` | **保留**：使用 kwwk `b1d09796` 的 `summaryReasoning: .level(.low)`；未标明推理能力的自定义端点保留 low 回退；原生压缩接入上游 `NativeCompactionFallback` 与 `SpentAllowance`。 |
+| 运行中切换模型 & 重试上一条回复 | `AppOperation.swift`（`agentRegenerate`/`agentModelSwitch`）、`Operations/Agent.swift`、`Dispatcher.swift`、`AgentHandler.swift`、`AgentSession.swift`、`AgentWorker.swift`、`ChatRuntime.swift`、`ChatStore.swift`、`ChatTranscript.swift`、`ChatMessage.swift`、`ChatMessageRow.swift`、`ChatController.swift` | **保留并与上游消息长按菜单融合**：上游 #124 的子会话选模要求目标空闲；保留主界面手动运行内切换、保留工具结果的重试，统一更新 `modelChanged`、会话元数据和后台会话表，重试沿用该对话的模型；`ChatMessageRow` 使用上游原版，在 `ChatController.messageContextMenu` 中为可重试的最后一条回复添加重试，点击时再次校验会话与消息 ID。 |
 | OpenAI Responses HTTP (SSE) 传输选项 | `AgentSignIn.swift`（`AgentResponsesTransport`、`.responsesTransport`）、`ProviderConfiguration.swift`（`ProviderTransport`）、`SignInProviders.swift`（`.openAI` 表单）、`AccountDesk.swift`、`ProviderKeyVerification.swift`、`ProviderKeyFormController.swift`、`AgentProvider+Display.swift` | **保留并与上游 #92/#97/#101 共存**：上游 `apiFormat` 仅针对 `openAICompatible`（Chat Completions vs Responses，固定无 WebSocket）；本地 `responsesTransport` 针对 `.openAI` 账户的 SSE/WebSocket/Auto 传输选择，两者互补共存。 |
 | 外部文件共享进入输入框 | `SampleInbox.swift`、`AppDelegate.swift`、`RootInterfaceController.swift`、`ChatController.swift`、`Info.plist`（`Any File`）、`Tests/AppHarness/SampleInboxTests.swift` | **保留**：上游已支持视频附加与抽帧，仍未支持从 Filza/Files 共享任意文件到输入框；测试并入 `Scripts/run-host-tests.sh` `app-harness`。 |
 | 自有仓库构建流程 | `XianYuDaXian/Apelin` 的 Actions，不向上游 `owngoal-dev/Apelin` 提 PR | **保留**，详见 [fork-actions-build](../process/2026-12-02-fork-actions-build.md)。 |

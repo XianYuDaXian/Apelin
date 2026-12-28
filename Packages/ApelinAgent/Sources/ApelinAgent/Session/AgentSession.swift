@@ -258,11 +258,11 @@ actor AgentSession {
                 )
                 options.serviceTier = live.serviceTier
             } else {
-                // 后台摘要只整理上下文，用 low：minimal 并非所有模型都支持。
-                // 不写这个字段时，网关会沿用会话的高思考强度，长上下文只吐思考。
-                options.reasoning = .low
+                // Catalog-less endpoints can advertise no reasoning even when a custom effort is configured.
+                let level = options.reasoning ?? .low
+                options.reasoning = level
                 options.thinkingBudgets = nil
-                model = ProviderReasoning.model(model, level: .low)
+                model = ProviderReasoning.model(model, level: level)
             }
             if !model.reasoning {
                 options.reasoning = nil
@@ -330,6 +330,7 @@ actor AgentSession {
             compaction: AgentCompactionOptions(
                 threshold: AgentContextBudget.automaticCompaction,
                 config: journal.observingCompaction(AgentContextCompactionConfig(nativeCompaction: NativeCompactionFallback.compact(liveNativeCompaction))),
+                summaryReasoning: .level(.low),
             ),
             authResolver: resolved.authResolver,
         ))
