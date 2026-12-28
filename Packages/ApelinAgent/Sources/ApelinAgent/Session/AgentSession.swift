@@ -244,6 +244,11 @@ actor AgentSession {
                 options.metadata = nil
             }
             let conversation = options.sessionId == sessionID
+            // kwwk b1d09796 defaults to WebSocket for responses; HTTP SSE endpoints
+            // may not listen for upgrades at all, so never attempt them implicitly.
+            if live.transport == nil, options.transport == nil {
+                options.transport = .sse
+            }
             if let transport = live.transport {
                 options.transport = transport
             } else if !conversation {
