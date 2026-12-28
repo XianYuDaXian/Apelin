@@ -226,7 +226,6 @@ actor AgentSession {
             let live = await liveModel.current()
             var model = live.model
             var options = given ?? StreamOptions()
-            options.transport = live.transport
             if let resolver = live.authResolver {
                 let auth = try await resolver(model, options.sessionId)
                 options.resolvedAuth = auth
@@ -245,10 +244,11 @@ actor AgentSession {
                 options.metadata = nil
             }
             let conversation = options.sessionId == sessionID
-            // kwwk's non-conversation helpers (summary, title, native compaction)
-            // do not pass the account's transport through StreamOptions.
-            if !conversation, let transport = live.transport {
+            if let transport = live.transport {
                 options.transport = transport
+            } else if !conversation {
+                // kwwk's summary/title helpers do not carry the account's transport.
+                options.transport = .sse
             }
             let terminalToolOnly: Bool = {
                 if case .tool? = options.toolChoice, options.parallelToolCalls == false { return true }
