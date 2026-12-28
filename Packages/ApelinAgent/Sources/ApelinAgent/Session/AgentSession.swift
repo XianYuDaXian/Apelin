@@ -316,7 +316,6 @@ actor AgentSession {
                 options: options,
             )
         }
-        agent.state.serviceTier = configuration.serviceTier
         let agent = Agent(options: AgentOptions(
             initialState: AgentInitialState(
                 systemPrompt: Self.systemPrompt(configuration, root: root, state: snapshot, codexOverlay: configuration.codexOverlayEnabled),
@@ -340,6 +339,7 @@ actor AgentSession {
             ),
             authResolver: resolved.authResolver,
         ))
+        agent.state.serviceTier = configuration.serviceTier
 
         workspace = root
         told = snapshot
