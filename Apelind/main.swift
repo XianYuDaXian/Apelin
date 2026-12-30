@@ -1,6 +1,9 @@
 import Darwin
 import Foundation
 
+// Same wire policy as the app and workers, for any in-process network client.
+setenv("KWWK_GZIP_REQUEST_BODIES", "0", 1)
+
 private let executableSuffix = "/usr/libexec/apelind"
 
 // Derive install root from own executable path; refuse unrecognised locations.

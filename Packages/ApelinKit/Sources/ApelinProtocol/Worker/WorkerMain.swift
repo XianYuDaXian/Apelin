@@ -41,6 +41,10 @@ public enum WorkerMain {
         onClose: (@Sendable () -> Void)? = nil,
         handler: @escaping Handler,
     ) -> Never {
+        // kwwk b1d09796 automatically gzips JSON request bodies above 4 KiB.
+        // Some custom gateways reject compressed bodies, and only small requests
+        // such as title generation succeed. Keep the established uncompressed wire.
+        setenv("KWWK_GZIP_REQUEST_BODIES", "0", 1)
         signal(SIGPIPE, SIG_IGN)
         var metadata = stat()
         guard fstat(channelDescriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFSOCK else {

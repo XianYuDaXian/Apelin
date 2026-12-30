@@ -1,4 +1,8 @@
+import Darwin
 import UIKit
+
+// Keep kwwk request bodies uncompressed; some custom relays reject gzip.
+setenv("KWWK_GZIP_REQUEST_BODIES", "0", 1)
 
 // Clear saved scene state on cold launch before UIApplicationMain reads it; skipped on Mac Catalyst.
 #if !targetEnvironment(macCatalyst)
